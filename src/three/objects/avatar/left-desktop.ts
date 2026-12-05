@@ -2,7 +2,6 @@ import gsap from "gsap";
 import { animations as avatarAnimations } from "./animations";
 import { desktops } from "../room/desktops";
 import { sceneWeights } from "../../../animations/scenes";
-import { messagePopup } from "../room/message-popup";
 import { sizes } from "../../../utils/sizes";
 import { playSound } from "../../../features/sounds/utils/sounds";
 import { sprites } from "../../../features/sounds/definitions/sprites";
@@ -69,7 +68,6 @@ const startInterval = () => {
     }, 1.6);
 
     desktops.showMessage();
-    messagePopup.show();
   };
 
   ctx = gsap.context(() => {

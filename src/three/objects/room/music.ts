@@ -3,7 +3,6 @@ import { raycast } from "../../utils/raycast";
 import { isFeatureEnabled } from "../../../utils/features";
 import { room } from ".";
 import { soundsEnabled } from "../../../features/sounds/composables/useHowler";
-import { notes } from "./notes";
 import { playSound } from "../../../features/sounds/utils/sounds";
 
 import type { ClickableBox3 } from "../../types";
@@ -28,11 +27,6 @@ const init = (_mesh: Mesh) => {
   }
 
   // Initialize notes positioned relative to music box
-  notes.init({
-    x: mesh.position.x,
-    y: mesh.position.y,
-    z: mesh.position.z,
-  });
 };
 
 const tick = () => {
@@ -47,7 +41,6 @@ const destroy = () => {
     raycast.boxesToCheck.splice(raycast.boxesToCheck.indexOf(box3), 1);
   }
   box3 = null;
-  notes.destroy();
 };
 
 export const music = {
