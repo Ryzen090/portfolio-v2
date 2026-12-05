@@ -831,10 +831,9 @@ export const updateIpadTikTok = (timeSec: number) => {
 export const createIpadOnStand = (): Group => {
   const root = new Group();
   root.name = "ipad-tiktok-stand";
-  // Flush on GamingDesk_Top L-wing (y = 1.51), right beside Ceramic_MatchaMug & Wood_Coaster
-  root.position.set(0.18, 1.51, 2.26);
-  // Angled toward the user and hero camera
-  root.rotation.y = 2.15;
+
+  root.position.set(-0.5, 1.51, 2.2);
+  root.rotation.y = 2.5;
 
   const standMat = new MeshStandardMaterial({
     color: 0x13161c,
