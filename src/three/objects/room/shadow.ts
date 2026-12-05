@@ -1,5 +1,5 @@
 import { resources } from "../../../utils/resources";
-import { room } from ".";
+import { room, getRoomScene } from ".";
 import { getShadowMaterial } from "../../common/materials";
 import { colors } from "../../common/colors";
 import { Color } from "three";
@@ -14,13 +14,15 @@ const init = () => {
 };
 
 const initObjects = () => {
-  const resource = resources.items["room-model"];
+  const roomScene = getRoomScene();
   const texture = resources.items["room-shadow-texture"];
+  if (!texture) return;
   texture.flipY = false;
 
-  const mesh = resource.scene.children.find((child: Object3D) => child.name === "shadow-catcher");
-  if (!mesh) return;
+  const originalMesh = roomScene.children.find((child: Object3D) => child.name === "shadow-catcher") as any;
+  if (!originalMesh) return;
 
+  const mesh = originalMesh.clone();
   mesh.material = getShadowMaterial();
   mesh.onBeforeRender = () => {
     mesh.material.uniforms.uTexture.value = texture;

@@ -8,18 +8,24 @@ import { raycast } from "./utils/raycast";
 
 let canvas: HTMLCanvasElement | null = null;
 
+const start = (_canvas: HTMLCanvasElement) => {
+  threeSizes.init(_canvas);
+  camera.init();
+  renderTarget.init();
+  renderer.init(canvas);
+
+  objects.init();
+  raycast.init();
+};
+
 const init = (_canvas: HTMLCanvasElement) => {
   canvas = _canvas;
 
-  resources.once("ready", () => {
-    threeSizes.init(_canvas);
-    camera.init();
-    renderTarget.init();
-    renderer.init(canvas);
-
-    objects.init();
-    raycast.init();
-  });
+  if (resources.isReady) {
+    start(_canvas);
+  } else {
+    resources.once("ready", () => start(_canvas));
+  }
 };
 
 const destroy = () => {

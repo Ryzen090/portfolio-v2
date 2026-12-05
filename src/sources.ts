@@ -9,14 +9,12 @@ import desktopsTexture from "./assets/textures/desktops.webp";
 import diffuseMap from "./assets/textures/diffuse-map.png";
 import faceTexture from "./assets/textures/face-spritesheet.png";
 import headTexture from "./assets/textures/head.webp";
-import iconSpritesheet from "./assets/textures/icon-spritesheet.webp";
 import matcapBlack from "./assets/textures/matcap-black.webp";
 import matcapGray from "./assets/textures/matcap-gray.webp";
 import matcapSkin from "./assets/textures/matcap-skin.webp";
 import matcapWhite from "./assets/textures/matcap-white.webp";
 import numbersBitmap from "./assets/textures/numbers-bitmap.webp";
 import roomTexture from "./assets/textures/room.webp";
-import roomShadowTexture from "./assets/textures/room-shadow.webp";
 import hologramPlaneTexture from "./assets/textures/hologram-plane.webp";
 
 type Source = {
@@ -40,12 +38,10 @@ export const sources = [
   { name: "face-texture", type: "texture", path: faceTexture },
   { name: "head-texture", type: "texture", path: headTexture },
   { name: "hologram-plane-texture", type: "texture", path: hologramPlaneTexture },
-  { name: "icon-spritesheet", type: "texture", path: iconSpritesheet },
   { name: "matcap-black", type: "texture", path: matcapBlack },
   { name: "matcap-gray", type: "texture", path: matcapGray },
   { name: "matcap-skin", type: "texture", path: matcapSkin },
   { name: "matcap-white", type: "texture", path: matcapWhite },
   { name: "numbers-bitmap", type: "texture", path: numbersBitmap },
   { name: "room-texture", type: "texture", path: roomTexture },
-  { name: "room-shadow-texture", type: "texture", path: roomShadowTexture },
 ] as const satisfies Source[];
