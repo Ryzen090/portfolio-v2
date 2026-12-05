@@ -9,6 +9,7 @@ import { mouse } from "./mouse";
 import {
   createIpadOnStand,
   createMechanicalKeyboard,
+  removeCenterDeskLeg,
   styleBlackMouse,
   styleDeskCup,
   updateIpadTikTok,
@@ -142,6 +143,9 @@ const initObjects = () => {
     } else if (child.name === "Ceramic_MatchaMug" || child.name === "Matcha_Liquid" || child.name === "Wood_Coaster") {
       styleDeskCup(child);
     } else {
+      if (child.name === "GamingDesk_Legs") {
+        removeCenterDeskLeg(child);
+      }
       child.traverse((node) => {
         if (node instanceof Mesh) {
           if (Array.isArray(node.material)) {

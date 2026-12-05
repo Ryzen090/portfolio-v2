@@ -923,3 +923,86 @@ export const createIpadOnStand = (): Group => {
 
   return root;
 };
+
+/**
+ * Strips the center Z-leg assembly (around z = 1.24) from GamingDesk_Legs while
+ * preserving the outer end legs and the under-tabletop apron frame.
+ */
+export const removeCenterDeskLeg = (obj: Object3D) => {
+  obj.traverse((node) => {
+    if (!(node instanceof Mesh)) return;
+
+    const geom = node.geometry.clone();
+    const pos = geom.getAttribute("position");
+    const index = geom.getIndex();
+    if (!pos || !index) return;
+
+    const parent = Array.from({ length: pos.count }, (_, i) => i);
+    const find = (x: number): number => {
+      while (parent[x] !== x) {
+        parent[x] = parent[parent[x]!]!;
+        x = parent[x]!;
+      }
+      return x;
+    };
+    const unite = (a: number, b: number) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[ra] = rb;
+    };
+
+    const vertexBuckets = new Map<string, number>();
+    for (let i = 0; i < pos.count; i++) {
+      const key = `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+      const existing = vertexBuckets.get(key);
+      if (existing !== undefined) {
+        unite(i, existing);
+      } else {
+        vertexBuckets.set(key, i);
+      }
+    }
+
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      const b = index.getX(i + 1);
+      const c = index.getX(i + 2);
+      unite(a, b);
+      unite(b, c);
+    }
+
+    const bounds = new Map<number, { minZ: number; maxZ: number; minY: number }>();
+    for (let i = 0; i < index.count; i += 3) {
+      const root = find(index.getX(i));
+      let entry = bounds.get(root);
+      if (!entry) {
+        entry = { minZ: Infinity, maxZ: -Infinity, minY: Infinity };
+        bounds.set(root, entry);
+      }
+      for (let k = 0; k < 3; k++) {
+        const vi = index.getX(i + k);
+        const y = pos.getY(vi);
+        const z = pos.getZ(vi);
+        if (y < entry.minY) entry.minY = y;
+        if (z < entry.minZ) entry.minZ = z;
+        if (z > entry.maxZ) entry.maxZ = z;
+      }
+    }
+
+    const kept: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      const b = index.getX(i + 1);
+      const c = index.getX(i + 2);
+      const entry = bounds.get(find(a));
+      const isCenterLeg = entry && entry.minZ >= 1.15 && entry.maxZ <= 1.33 && entry.minY < 1.0;
+      if (!isCenterLeg) {
+        kept.push(a, b, c);
+      }
+    }
+
+    geom.setIndex(kept);
+    geom.computeBoundingBox();
+    geom.computeBoundingSphere();
+    node.geometry = geom;
+  });
+};

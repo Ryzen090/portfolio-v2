@@ -71,21 +71,5 @@ export const createGamingShelf = (): Group => {
     cluster.add(hex);
   }
 
-  const ledgeW = 0.74;
-
-  const ledgeH = 0.038;
-
-  const ledgeD = 0.38;
-
-  const ledgeY = -0.08;
-
-  for (const side of [-1, 1]) {
-    const ledge = new Mesh(new BoxGeometry(ledgeW, ledgeH, ledgeD), matteBlackMat);
-
-    ledge.position.set(side * 1.48, ledgeY, ledgeD / 2 + 0.008);
-
-    cluster.add(ledge);
-  }
-
   return cluster;
 };
