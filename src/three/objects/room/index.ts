@@ -50,7 +50,7 @@ const EXCLUDED_FROM_ROOM_LOOP = new Set([
 ]);
 
 const ANGKOR_SOURCE_CENTER = { x: -2.6325, y: 3.72, z: -4.92 };
-const ANGKOR_TARGET_CENTER = { x: -2.6325, y: 4.55, z: 3.8 };
+const ANGKOR_TARGET_CENTER = { x: -2.6325, y: 5.2, z: 3.5 };
 const ANGKOR_SCALE = 0.83;
 
 const PROCEDURAL_FALLBACK_COLORS: Record<string, number> = {
