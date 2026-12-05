@@ -46,6 +46,7 @@ const EXCLUDED_FROM_ROOM_LOOP = new Set([
   "DeskLamp_Stem",
   "Japandi_BudVase",
   "Dried_PampasReeds",
+  "GamingDesk_Accessories",
 ]);
 
 const ANGKOR_SOURCE_CENTER = { x: -2.6325, y: 3.72, z: -4.92 };
