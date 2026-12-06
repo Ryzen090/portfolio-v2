@@ -137,14 +137,20 @@ const tick = () => {
   if (isContact) {
     transform.position.copy(contactPosition);
     transform.rotation.copy(contactRotation);
+    transform.scale.setScalar(1);
     uniforms.uProgress.value = 0;
     uniforms.uAmbientStrength.value = 0;
     transform.visible = true;
     return;
   }
 
+  const hologramScaleWeight = sceneWeightsInOut.about.in * (1 - sceneWeightsInOut.about.out);
+  const avatarScale = 1 - 0.28 * hologramScaleWeight;
+
   transform.position.copy(waypointsPosition);
+  transform.position.y -= 0 * hologramScaleWeight;
   transform.rotation.copy(waypointsRotation);
+  transform.scale.setScalar(avatarScale);
 
   //uniforms.uProgress.value = sceneWeightsInOut.about.in * 1.1 - 0.1;
   uniforms.uProgress.value = aboutProgress.value * 1.1 - 0.1;
