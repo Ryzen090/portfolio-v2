@@ -1,6 +1,5 @@
 import { PlaneGeometry, ShaderMaterial, Mesh, Color } from "three";
 import { renderTarget } from "../../core/renderTarget";
-import vertexShader from "../../shaders/grid-floor/vertex.glsl";
 import fragmentShader from "../../shaders/grid-floor/fragment.glsl";
 import gsap from "gsap";
 import { sceneWeightsInOut } from "../../../animations/scenes";
@@ -25,7 +24,6 @@ const init = () => {
   geometry.rotateX(-Math.PI / 2);
 
   material = new ShaderMaterial({
-    vertexShader,
     fragmentShader,
     transparent: true,
     depthWrite: false,
