@@ -11,6 +11,12 @@ import matcapBlack from "./assets/textures/matcap-black.webp";
 import matcapGray from "./assets/textures/matcap-gray.webp";
 import matcapSkin from "./assets/textures/matcap-skin.webp";
 import matcapWhite from "./assets/textures/matcap-white.webp";
+import matcapHair from "./assets/textures/matcap-hair.png";
+import matcapJacket from "./assets/textures/matcap-jacket.png";
+import matcapShirt from "./assets/textures/matcap-shirt.png";
+import matcapPants from "./assets/textures/matcap-pants.png";
+import matcapShoes from "./assets/textures/matcap-shoes.png";
+import matcapSkinChibi from "./assets/textures/matcap-skin-chibi.png";
 import numbersBitmap from "./assets/textures/numbers-bitmap.webp";
 import roomTexture from "./assets/textures/room.webp";
 import hologramPlaneTexture from "./assets/textures/hologram-plane.webp";
@@ -38,6 +44,12 @@ export const sources = [
   { name: "matcap-gray", type: "texture", path: matcapGray },
   { name: "matcap-skin", type: "texture", path: matcapSkin },
   { name: "matcap-white", type: "texture", path: matcapWhite },
+  { name: "matcap-hair", type: "texture", path: matcapHair },
+  { name: "matcap-jacket", type: "texture", path: matcapJacket },
+  { name: "matcap-shirt", type: "texture", path: matcapShirt },
+  { name: "matcap-pants", type: "texture", path: matcapPants },
+  { name: "matcap-shoes", type: "texture", path: matcapShoes },
+  { name: "matcap-skin-chibi", type: "texture", path: matcapSkinChibi },
   { name: "numbers-bitmap", type: "texture", path: numbersBitmap },
   { name: "room-texture", type: "texture", path: roomTexture },
 ] as const satisfies Source[];
