@@ -1,5 +1,4 @@
 import { avatar } from ".";
-import { avatarHologram } from "./hologram";
 import { AnimationAction, AnimationMixer, LoopOnce, LoopPingPong } from "three";
 import gsap from "gsap";
 import { resources } from "../../../utils/resources";
@@ -17,15 +16,11 @@ let activeAction: string | null = null;
 const actions = new Map<string, AnimationAction>();
 let isAwake = false;
 const wavingStrength = { value: isFeatureEnabled("introWave") ? 1 : 0 };
-let hologramMixer: AnimationMixer;
-const hologramActions = new Map<string, AnimationAction>();
 
 const init = () => {
   mixer = new AnimationMixer(avatar.getMesh() as Object3D);
-  hologramMixer = new AnimationMixer(avatarHologram.getMesh() as Object3D);
 
   setupActions();
-  setupHologramActions();
 
   play("desktop-idle");
 
@@ -85,50 +80,16 @@ const setupActions = () => {
   actions.set("wave", wave);
 };
 
-const setupHologramActions = () => {
-  //idle
-  const desktopIdle = hologramMixer.clipAction(getActionFromMesh("idle"));
-  desktopIdle.loop = LoopPingPong;
-  hologramActions.set("desktop-idle", desktopIdle);
-  desktopIdle.weight = 1;
-  desktopIdle.play();
-
-  //t-idle
-  const tIdle = hologramMixer.clipAction(getActionFromMesh("t-idle"));
-  tIdle.loop = LoopPingPong;
-  hologramActions.set("t-idle", tIdle);
-  tIdle.weight = 0;
-  tIdle.play();
-
-  //left-desktop
-  const leftDesktop = hologramMixer.clipAction(getActionFromMesh("left-desktop"));
-  leftDesktop.repetitions = 1;
-  leftDesktop.clampWhenFinished = true;
-  hologramActions.set("left-desktop", leftDesktop);
-  leftDesktop.weight = 0;
-
-  //wave
-  const wave = hologramMixer.clipAction(getActionFromMesh("wave"));
-  wave.clampWhenFinished = true;
-  wave.loop = LoopOnce;
-  hologramActions.set("wave", wave);
-};
-
 const play = (name: string, transition: number = 0.5) => {
   if (activeAction === name) return;
   const newAction = actions.get(name);
-  const newHologramAction = hologramActions.get(name);
-  if (!newAction || !newHologramAction) throw new Error("[AvatarAnimations] Action not found");
+  if (!newAction) throw new Error("[AvatarAnimations] Action not found");
 
   newAction.reset().play();
-  newHologramAction.reset().play();
 
   if (activeAction) {
     const currentAction = actions.get(activeAction);
     if (currentAction) currentAction.crossFadeTo(newAction, transition);
-
-    const currentHologramAction = hologramActions.get(activeAction);
-    if (currentHologramAction) currentHologramAction.crossFadeTo(newHologramAction, transition);
   }
 
   activeAction = name;
@@ -137,8 +98,6 @@ const play = (name: string, transition: number = 0.5) => {
 const setWeight = (key: string, weight: number) => {
   const action = actions.get(key);
   if (action) action.weight = weight;
-  const hologramAction = hologramActions.get(key);
-  if (hologramAction) hologramAction.weight = weight;
 };
 
 const updateIntro = () => {
@@ -154,13 +113,11 @@ const updateIntro = () => {
 const wave = () => {
   //get wave duration from action
   const waveAction = actions.get("wave");
-  const hologramWaveAction = hologramActions.get("wave");
   if (!waveAction) return;
   const tl = gsap.timeline();
 
   const waveDuration = waveAction.getClip().duration;
   waveAction.play();
-  hologramWaveAction?.play();
 
   tl.add(face.wave());
   tl.fromTo(wavingStrength, { value: 1 }, { value: 0 }, waveDuration - 0.2);
@@ -215,7 +172,6 @@ const update = () => {
 
   const delta = gsap.ticker.deltaRatio(60);
   mixer.update(delta / 60);
-  hologramMixer.update(delta / 60);
 };
 
 export const animations = { init, play, actions, update, wakeUp, getIsAwake: () => isAwake, wave };

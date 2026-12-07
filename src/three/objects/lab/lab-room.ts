@@ -2,14 +2,12 @@ import {
   AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
-  CanvasTexture,
   CatmullRomCurve3,
   CircleGeometry,
   Color,
   CylinderGeometry,
   DoubleSide,
   Group,
-  LinearSRGBColorSpace,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
@@ -31,36 +29,11 @@ import { lab } from ".";
 let roomGroup: Group | null = null;
 let shaderMats: ShaderMaterial[] = [];
 let basicMats: MeshBasicMaterial[] = [];
-let ownedTextures: CanvasTexture[] = [];
 let submarineGroup: Group | null = null;
 let fishList: { mesh: Mesh; baseX: number; baseY: number; speed: number; range: number; dir: number }[] = [];
-let lastHudDraw = -1;
-
-type MonitorHud = {
-  ctx: CanvasRenderingContext2D;
-  tex: CanvasTexture;
-  w: number;
-  h: number;
-  variant: "wave" | "bars" | "data";
-};
-let monitorHuds: MonitorHud[] = [];
 
 const FLOOR_Y = -0.52;
 const BACK_Z = -5.2;
-
-const newCanvas = (w: number, h: number) => {
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  return { canvas, ctx: canvas.getContext("2d") };
-};
-
-const makeTexture = (canvas: HTMLCanvasElement): CanvasTexture => {
-  const tex = new CanvasTexture(canvas);
-  tex.colorSpace = LinearSRGBColorSpace;
-  ownedTextures.push(tex);
-  return tex;
-};
 
 // ---------------------------------------------------------------------------
 // Shaders: Industrial Robotics Bay Steel + Animated Underwater Ocean Panorama
@@ -230,80 +203,6 @@ const makeBasic = (hex: number, opacity = 1.0, additive = false): MeshBasicMater
   });
   basicMats.push(m);
   return m;
-};
-
-// ---------------------------------------------------------------------------
-// Live Animated Side Wall Telemetry Monitors (matching left & right edges!)
-// ---------------------------------------------------------------------------
-const drawMonitorCanvas = (
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  t: number,
-  variant: "wave" | "bars" | "data",
-) => {
-  ctx.fillStyle = "#061b2e";
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle grid
-  ctx.strokeStyle = "rgba(70, 215, 255, 0.16)";
-  ctx.lineWidth = 1;
-  for (let x = 24; x < w; x += 24) {
-    ctx.beginPath();
-    ctx.moveTo(x, 8);
-    ctx.lineTo(x, h - 8);
-    ctx.stroke();
-  }
-  for (let y = 24; y < h; y += 24) {
-    ctx.beginPath();
-    ctx.moveTo(8, y);
-    ctx.lineTo(w - 8, y);
-    ctx.stroke();
-  }
-
-  ctx.strokeStyle = "#48dcff";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, w - 8, h - 8);
-
-  if (variant === "wave") {
-    ctx.fillStyle = "#9ef2ff";
-    ctx.font = "bold 14px monospace";
-    ctx.fillText("NEURAL SYNC // LIVE", 14, 24);
-
-    ctx.strokeStyle = "#5eeeff";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let i = 0; i <= 50; i++) {
-      const u = i / 50;
-      const x = 14 + u * (w - 28);
-      const y = h * 0.58 + Math.sin(u * 14 - t * 2.8) * 24 + Math.cos(u * 27 + t * 1.9) * 10;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  } else if (variant === "bars") {
-    ctx.fillStyle = "#9ef2ff";
-    ctx.font = "bold 14px monospace";
-    ctx.fillText("HYDRAULIC PRESSURE", 14, 24);
-
-    const barCount = 9;
-    const bw = (w - 36) / barCount;
-    for (let i = 0; i < barCount; i++) {
-      const val = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.1 + i * 0.85));
-      const bh = (h - 52) * val;
-      ctx.fillStyle = i % 4 === 0 ? "#7cf5ff" : "#2ec8f8";
-      ctx.fillRect(18 + i * bw, h - 16 - bh, bw - 6, bh);
-    }
-  } else {
-    ctx.fillStyle = "#9ef2ff";
-    ctx.font = "bold 14px monospace";
-    ctx.fillText("DEPTH: 1,420M // OK", 14, 24);
-    for (let i = 0; i < 6; i++) {
-      const lw = 55 + ((i * 43 + Math.floor(t * 6)) % 120);
-      ctx.fillStyle = i % 2 === 0 ? "rgba(85, 228, 255, 0.82)" : "rgba(180, 248, 255, 0.62)";
-      ctx.fillRect(16, 40 + i * 20, Math.min(w - 32, lw), 8);
-    }
-  }
 };
 
 // ---------------------------------------------------------------------------
@@ -523,51 +422,6 @@ const buildUnderwaterObservatoryWall = (
   return g;
 };
 
-/** Left & right stacked glowing cyan telemetry monitor bays (matching left/right borders of image!). */
-const buildFlankingMonitorStacks = (darkSteel: ShaderMaterial): Group => {
-  const g = new Group();
-  g.name = "bay-monitor-stacks";
-
-  const specs: { x: number; y: number; z: number; rotY: number; w: number; h: number; variant: "wave" | "bars" | "data" }[] = [
-    // Left stack (top waveform, mid bar chart, bottom data)
-    { x: -4.55, y: 3.15, z: -1.4, rotY: 0.46, w: 1.55, h: 0.96, variant: "wave" },
-    { x: -4.65, y: 1.98, z: -1.2, rotY: 0.44, w: 1.48, h: 1.12, variant: "bars" },
-    { x: -4.65, y: 0.82, z: -1.1, rotY: 0.44, w: 1.42, h: 0.88, variant: "data" },
-    // Right stack (top data, mid bar chart)
-    { x: 4.55, y: 3.15, z: -1.4, rotY: -0.46, w: 1.55, h: 0.96, variant: "data" },
-    { x: 4.65, y: 1.98, z: -1.2, rotY: -0.44, w: 1.48, h: 1.12, variant: "bars" },
-  ];
-
-  for (const sp of specs) {
-    const cw = 256;
-    const ch = 176;
-    const { canvas, ctx } = newCanvas(cw, ch);
-    const tex = makeTexture(canvas);
-    if (ctx) {
-      drawMonitorCanvas(ctx, cw, ch, 0, sp.variant);
-      tex.needsUpdate = true;
-      monitorHuds.push({ ctx, tex, w: cw, h: ch, variant: sp.variant });
-    }
-
-    const holder = new Group();
-    holder.position.set(sp.x, sp.y, sp.z);
-    holder.rotation.y = sp.rotY;
-
-    const frame = new Mesh(new BoxGeometry(sp.w + 0.14, sp.h + 0.14, 0.12), darkSteel);
-    holder.add(frame);
-
-    const screenMat = new MeshBasicMaterial({ map: tex });
-    basicMats.push(screenMat);
-    const screen = new Mesh(new PlaneGeometry(sp.w, sp.h), screenMat);
-    screen.position.z = 0.068;
-    holder.add(screen);
-
-    g.add(holder);
-  }
-
-  return g;
-};
-
 /** Industrial lab deck with glossy ocean-reflecting puddles, trailing cables & equipment crates. */
 const buildFloorDetails = (darkSteel: ShaderMaterial, trimSteel: ShaderMaterial): Group => {
   const g = new Group();
@@ -657,11 +511,8 @@ const init = () => {
 
   shaderMats = [];
   basicMats = [];
-  ownedTextures = [];
-  monitorHuds = [];
   fishList = [];
   submarineGroup = null;
-  lastHudDraw = -1;
 
   roomGroup = new Group();
   roomGroup.name = "underwater-robotics-bay";
@@ -672,7 +523,6 @@ const init = () => {
   const darkSteel = createBaySteelMaterial("#121f2b", "#45637d", "#070f17", 0.42);
 
   roomGroup.add(buildUnderwaterObservatoryWall(wallSteel, darkSteel, trimSteel));
-  roomGroup.add(buildFlankingMonitorStacks(darkSteel));
   roomGroup.add(buildFloorDetails(darkSteel, trimSteel));
 
   renderTarget.scene.add(roomGroup);
@@ -707,15 +557,6 @@ const tick = () => {
     f.mesh.position.x = f.baseX + offset;
     f.mesh.position.y = f.baseY + Math.sin(time * (f.speed * 2.2) + f.baseY) * 0.08;
   }
-
-  // Redraw animated side monitor canvases at ~10fps
-  if (time - lastHudDraw >= 1 / 10) {
-    lastHudDraw = time;
-    for (const mh of monitorHuds) {
-      drawMonitorCanvas(mh.ctx, mh.w, mh.h, time, mh.variant);
-      mh.tex.needsUpdate = true;
-    }
-  }
 };
 
 const destroy = () => {
@@ -728,15 +569,12 @@ const destroy = () => {
 
   shaderMats.forEach((m) => m.dispose());
   basicMats.forEach((m) => m.dispose());
-  ownedTextures.forEach((t) => t.dispose());
 
   roomGroup?.removeFromParent();
   roomGroup?.clear();
 
   shaderMats = [];
   basicMats = [];
-  ownedTextures = [];
-  monitorHuds = [];
   fishList = [];
   submarineGroup = null;
   roomGroup = null;

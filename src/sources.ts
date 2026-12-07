@@ -19,7 +19,6 @@ import matcapShoes from "./assets/textures/matcap-shoes.png";
 import matcapSkinChibi from "./assets/textures/matcap-skin-chibi.png";
 import numbersBitmap from "./assets/textures/numbers-bitmap.webp";
 import roomTexture from "./assets/textures/room.webp";
-import hologramPlaneTexture from "./assets/textures/hologram-plane.webp";
 
 type Source = {
   name: string;
@@ -39,7 +38,6 @@ export const sources = [
   { name: "desktops-texture", type: "texture", path: desktopsTexture },
   { name: "face-texture", type: "texture", path: faceTexture },
   { name: "head-texture", type: "texture", path: headTexture },
-  { name: "hologram-plane-texture", type: "texture", path: hologramPlaneTexture },
   { name: "matcap-black", type: "texture", path: matcapBlack },
   { name: "matcap-gray", type: "texture", path: matcapGray },
   { name: "matcap-skin", type: "texture", path: matcapSkin },

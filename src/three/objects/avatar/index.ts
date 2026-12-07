@@ -14,8 +14,6 @@ import matcapFragmentShader from "../../shaders/avatar-matcap/fragment.glsl";
 import headVertexShader from "../../shaders/avatar-head/vertex.glsl";
 import headFragmentShader from "../../shaders/avatar-head/fragment.glsl";
 import gsap from "gsap";
-import { aboutProgress } from "../../../animations/transitions/about";
-//import { avatarHologram } from "./hologram";
 
 import type { Material, Bone, Texture } from "three";
 
@@ -164,16 +162,11 @@ const tick = () => {
   transform.rotation.copy(waypointsRotation);
   transform.scale.setScalar(avatarScale);
 
-  //uniforms.uProgress.value = sceneWeightsInOut.about.in * 1.1 - 0.1;
-  uniforms.uProgress.value = aboutProgress.value * 1.1 - 0.1;
+  uniforms.uProgress.value = 0;
   uniforms.uAmbientStrength.value = sceneWeightsInOut.about.in;
 
   if (!mesh) return;
-  if (uniforms.uProgress.value > 0.999 && sceneWeights.contact > 0.99) {
-    mesh.visible = false;
-  } else {
-    mesh.visible = true;
-  }
+  mesh.visible = true;
 };
 
 const destroy = () => {

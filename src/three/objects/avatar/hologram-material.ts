@@ -12,7 +12,6 @@ export const uniforms = {
 
   // New hologram effects
   uGlowStrength: { value: 1.6 },
-  uScanlineStrength: { value: 0.35 },
   uFlickerStrength: { value: 0.035 },
 };
 

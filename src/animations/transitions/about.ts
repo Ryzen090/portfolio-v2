@@ -15,33 +15,15 @@ export const aboutProgress = { value: 0 };
 
 const setup = ({
   about,
-  tlDescription,
-  contentDescription,
-  tlServices,
-  contentServices,
-  tlDetails,
-  contentDetails,
   contentProgressCount,
 }: {
   about: HTMLElement;
-  tlDescription: gsap.core.Timeline;
-  contentDescription: HTMLDivElement;
-  tlServices: gsap.core.Timeline;
-  contentServices: HTMLDivElement;
-  tlDetails: gsap.core.Timeline;
-  contentDetails: HTMLDivElement;
   contentProgressCount: HTMLDivElement;
 }) => {
   setupInAnimation(about);
   setupProgressAnimation(about);
   setupSectionsAnimation({
     about,
-    tlDescription,
-    contentDescription,
-    tlServices,
-    contentServices,
-    tlDetails,
-    contentDetails,
     contentProgressCount,
   });
   setupOutAnimation(about);
@@ -180,29 +162,19 @@ const setupScenesAnimation = (about: HTMLElement) => {
 
 const setupSectionsAnimation = ({
   about,
-  tlDescription,
-  contentDescription,
-  tlServices,
-  contentServices,
-  tlDetails,
-  contentDetails,
   contentProgressCount,
 }: {
   about: HTMLElement;
-  contentDescription: HTMLDivElement;
-  contentServices: HTMLDivElement;
-  contentDetails: HTMLDivElement;
   contentProgressCount: HTMLDivElement;
-  tlDescription: gsap.core.Timeline;
-  tlServices: gsap.core.Timeline;
-  tlDetails: gsap.core.Timeline;
 }) => {
   sectionsMm = createMatchMedia((_context, { isLandscape }) => {
+    if (isLandscape) return;
+
     const tl = gsap.timeline({
       duration: 1,
       scrollTrigger: {
         trigger: about,
-        start: isLandscape ? "top 35%" : "top 25%",
+        start: "top 25%",
         end: "bottom bottom",
         scrub: true,
       },
@@ -211,75 +183,13 @@ const setupSectionsAnimation = ({
     const completed = { value: false };
     tl.to(completed, { value: true, duration: 0 }, 1);
 
-    if (isLandscape) {
-      // Equal spacing between three animations: 0, 0.275, 0.55
-      const DETAILS_DELAY = 0;
-      const DESCRIPTION_DELAY = 0.4;
-      const SERVICES_DELAY = 0.8;
-
-      // Details animation (first, only on landscape)
-      tl.fromTo(contentDetails, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, DETAILS_DELAY);
-      //tl.fromTo(contentDetails, { y: "12.5vh" }, { y: "0vh", duration: 0.35, ease: "none" }, DETAILS_DELAY);
-      tl.add(() => {
-        tlDetails?.play();
-      }, DETAILS_DELAY);
-
-      // Description animation
-      tl.fromTo(
-        contentDescription,
-        { opacity: 0 },
-        { opacity: 1, duration: 0.15, ease: "power1.out" },
-        DESCRIPTION_DELAY,
-      );
-      //tl.fromTo(contentDescription, { y: "12.5vh" }, { y: "0vh", duration: 0.35, ease: "none" }, DESCRIPTION_DELAY);
-      tl.add(() => {
-        tlDescription?.play();
-      }, DESCRIPTION_DELAY);
-
-      // Services animation
-      tl.fromTo(contentServices, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, SERVICES_DELAY);
-      //tl.fromTo(contentServices, { y: "12.5vh" }, { y: 0, duration: 0.35, ease: "none" }, SERVICES_DELAY);
-      tl.add(() => {
-        tlServices?.play();
-      }, SERVICES_DELAY);
-    } else {
-      // Mobile: only description and services (details hidden on portrait)
-      const DESCRIPTION_DELAY = 0;
-      const SERVICES_DELAY = 0.6;
-
-      // Details animation disabled - BoxDetails is hidden on portrait
-
-      // Description animation
-      tl.fromTo(
-        contentDescription,
-        { opacity: 0, y: "10vh" },
-        { opacity: 1, y: "0vh", duration: 0.15, ease: "power1.out" },
-        DESCRIPTION_DELAY,
-      );
-      tl.to(contentDescription, { opacity: 0, y: "-10vh", duration: 0.15, ease: "power1.out" }, SERVICES_DELAY - 0.075);
-      tl.add(() => {
-        tlDescription?.play();
-      }, DESCRIPTION_DELAY);
-
-      // Services animation
-      tl.fromTo(
-        contentServices,
-        { opacity: 0, y: "10vh" },
-        { opacity: 1, y: "0vh", duration: 0.15, ease: "power1.out" },
-        SERVICES_DELAY,
-      );
-      tl.add(() => {
-        tlServices?.play();
-      }, SERVICES_DELAY);
-
-      // ProgressCount animation - fade in on portrait, never fade out
-      tl.fromTo(
-        contentProgressCount,
-        { opacity: 0, y: "10vh" },
-        { opacity: 1, y: "0vh", duration: 0.15, ease: "power1.out" },
-        DESCRIPTION_DELAY,
-      );
-    }
+    // ProgressCount animation - fade in on portrait, never fade out
+    tl.fromTo(
+      contentProgressCount,
+      { opacity: 0, y: "10vh" },
+      { opacity: 1, y: "0vh", duration: 0.15, ease: "power1.out" },
+      0,
+    );
   });
 };
 
