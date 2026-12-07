@@ -31,10 +31,11 @@ import { lab } from ".";
 // Layout constants (avatar stands centered at x=0, feet near FLOOR_Y)
 // ---------------------------------------------------------------------------
 const FLOOR_Y = -0.35;
-const HUB_Y = 4.28;
+const HUB_Y = 4.9;
 const CHAMBER_SCALE = 0.9;
 const CENTER_Y = 1.75;
 
+const CYAN_GLOW = 0x52f2ff;
 const AMBER_GLOW = 0xffa438;
 
 type FadeMat = MeshBasicMaterial | LineBasicMaterial;
@@ -92,7 +93,7 @@ const newCanvas = (w: number, h: number) => {
 // ---------------------------------------------------------------------------
 // Self-lit Industrial Robotics Bay Metal Shader (catches ocean-cyan backlight!)
 // ---------------------------------------------------------------------------
-type RigMetalVariant = "steel" | "dark" | "joint" | "rust" | "whiteArm" | "obsidian" | "copper";
+type RigMetalVariant = "steel" | "dark" | "joint" | "rust" | "whiteArm" | "obsidian" | "copper" | "slateBlue";
 
 const createRigMetalMaterial = (variant: RigMetalVariant): ShaderMaterial => {
   const presets: Record<
@@ -169,6 +170,15 @@ const createRigMetalMaterial = (variant: RigMetalVariant): ShaderMaterial => {
       specPower: 54.0,
       specStr: 0.8,
       rimStr: 0.42,
+    },
+    slateBlue: {
+      base: new Color("#435d82"),
+      highlight: new Color("#8db0dc"),
+      shadow: new Color("#1a273e"),
+      rim: new Color("#52e4ff"),
+      specPower: 30.0,
+      specStr: 0.44,
+      rimStr: 0.48,
     },
   };
   const preset = presets[variant];
@@ -286,54 +296,97 @@ const getPadGlowTexture = (): CanvasTexture => {
 // Live Animated Console Drawers (Platform Front Bar + Rear Backboard Panel)
 // ---------------------------------------------------------------------------
 
-/** Front platform strip: central cyan segmented equalizer bar + colored status LEDs (from image!). */
+/** Front angled console screen: futuristic cyan sci-fi grid, telemetry arcs & equalizer bars. */
 const drawPlatformFrontPanel = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number, progress: number) => {
-  ctx.fillStyle = "#0e1924";
+  ctx.fillStyle = "#082036";
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = "#355168";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(3, 3, w - 6, h - 6);
+  ctx.strokeStyle = "#48e2ff";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, w - 8, h - 8);
 
-  // Left tiny multi-color status LEDs (amber, red, green)
-  const leftLeds = ["#ff9d3b", "#ff4747", "#4bf296", "#42d8ff"];
-  leftLeds.forEach((col, i) => {
-    const blink = 0.55 + 0.45 * Math.sin(t * (2.2 + i) + i * 1.4);
-    ctx.fillStyle = col;
-    ctx.globalAlpha = blink;
-    ctx.fillRect(26 + i * 22, h * 0.5 - 7, 12, 14);
-  });
-  ctx.globalAlpha = 1.0;
+  // Subtle horizontal & vertical HUD grid
+  ctx.strokeStyle = "rgba(82, 238, 255, 0.14)";
+  ctx.lineWidth = 1;
+  for (let x = 24; x < w; x += 24) {
+    ctx.beginPath();
+    ctx.moveTo(x, 8);
+    ctx.lineTo(x, h - 8);
+    ctx.stroke();
+  }
 
-  // Iconic central segmented glowing cyan equalizer/progress bar (|||||||||||||||||)
-  const segCount = 24;
-  const barW = 246;
-  const barX = (w - barW) * 0.5;
-  const segW = barW / segCount;
-  const activeCount = Math.max(4, Math.round(segCount * (0.28 + 0.72 * progress)));
-
-  ctx.fillStyle = "#061018";
-  ctx.fillRect(barX - 6, 12, barW + 12, h - 24);
-  ctx.strokeStyle = "#3c6884";
+  // Left circular scanner reticle
+  const cx = 56;
+  const cy = h * 0.5;
+  ctx.strokeStyle = "rgba(92, 240, 255, 0.75)";
   ctx.lineWidth = 2;
-  ctx.strokeRect(barX - 6, 12, barW + 12, h - 24);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 14, t * 1.4, t * 1.4 + Math.PI * 1.3);
+  ctx.stroke();
+
+  // Central segmented cyan telemetry bar
+  const segCount = 22;
+  const barW = 260;
+  const barX = 112;
+  const segW = barW / segCount;
+  const activeCount = Math.max(5, Math.round(segCount * (0.32 + 0.68 * progress)));
+
+  ctx.fillStyle = "#041220";
+  ctx.fillRect(barX - 4, 18, barW + 8, h - 36);
+  ctx.strokeStyle = "#42c8f0";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(barX - 4, 18, barW + 8, h - 36);
 
   for (let i = 0; i < segCount; i++) {
     const isLit = i < activeCount;
-    const wave = 0.78 + 0.22 * Math.sin(t * 4.5 - i * 0.45);
-    ctx.fillStyle = isLit ? `rgba(105, 242, 255, ${wave})` : "rgba(25, 65, 92, 0.45)";
-    ctx.fillRect(barX + i * segW + 2, 18, segW - 4, h - 36);
+    const wave = 0.78 + 0.22 * Math.sin(t * 4.2 - i * 0.45);
+    ctx.fillStyle = isLit ? `rgba(105, 244, 255, ${wave})` : "rgba(28, 86, 122, 0.4)";
+    ctx.fillRect(barX + i * segW + 2, 24, segW - 4, h - 48);
   }
 
-  // Right status sockets & blinking amber/cyan lights
-  const rightColors = ["#42d8ff", "#ff9d3b", "#4bf296"];
-  rightColors.forEach((col, i) => {
-    const pulse = 0.5 + 0.5 * Math.sin(t * 3.1 + i * 2.1);
-    ctx.fillStyle = col;
-    ctx.globalAlpha = 0.45 + 0.55 * pulse;
-    ctx.fillRect(w - 110 + i * 28, h * 0.5 - 7, 14, 14);
-  });
-  ctx.globalAlpha = 1.0;
+  // Right animated telemetry ticks
+  for (let i = 0; i < 4; i++) {
+    const pulse = 0.45 + 0.55 * Math.sin(t * 2.8 + i * 1.3);
+    ctx.fillStyle = i === 1 ? `rgba(255, 180, 72, ${pulse})` : `rgba(88, 238, 255, ${pulse})`;
+    ctx.fillRect(w - 118 + i * 24, 24, 16, h - 48);
+  }
+};
+
+/** Overhead hub curved cyan HUD display texture. */
+const drawOverheadVisorHud = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number, progress: number) => {
+  ctx.fillStyle = "#08243d";
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = "#52f0ff";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 3, w - 6, h - 6);
+
+  ctx.fillStyle = "rgba(110, 244, 255, 0.85)";
+  ctx.font = "bold 20px monospace";
+  ctx.fillText(`SCAN // ${Math.round(progress * 100)}%`, 18, 36);
+
+  // Rotating mini radar circle on right half of visor
+  const rx = w - 46;
+  const ry = h * 0.5;
+  ctx.strokeStyle = "#62f4ff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(rx, ry, 24, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(rx, ry);
+  ctx.lineTo(rx + Math.cos(t * 2.2) * 22, ry + Math.sin(t * 2.2) * 22);
+  ctx.stroke();
+
+  // Telemetry waveform bars
+  for (let i = 0; i < 8; i++) {
+    const bh = 8 + (0.5 + 0.5 * Math.sin(t * 3.5 + i * 0.7)) * 18;
+    ctx.fillStyle = "rgba(86, 238, 255, 0.75)";
+    ctx.fillRect(18 + i * 16, h - 12 - bh, 10, bh);
+  }
 };
 
 /** Rear vertical diagnostic backboard right behind the avatar (with left/right vertical LED columns!). */
@@ -376,50 +429,154 @@ const drawBackboardHud = (ctx: CanvasRenderingContext2D, w: number, h: number, t
 // 3D Geometry Builders
 // ---------------------------------------------------------------------------
 
-/** Heavy chamfered square steel platform stand with front equalizer console. */
-const createAssemblyPlatform = (steel: ShaderMaterial, dark: ShaderMaterial, joint: ShaderMaterial): Group => {
+/**
+ * Sleek pearl-white circular tiered assembly platform with glowing cyan moat ring,
+ * angled front telemetry console, 3 curved containment pylons, and slate-blue floor wedges.
+ */
+const createAssemblyPlatform = (
+  whiteArm: ShaderMaterial,
+  obsidian: ShaderMaterial,
+  slateBlue: ShaderMaterial,
+  cyanGlowMat: MeshBasicMaterial,
+  amberGlowMat: MeshBasicMaterial,
+): Group => {
   const g = new Group();
   g.name = "assembly-platform";
 
-  // Heavy lower foundation slab
-  const lowerBase = new Mesh(new BoxGeometry(3.25, 0.24, 2.35), dark);
-  lowerBase.position.set(0, FLOOR_Y - 0.34, -0.05);
-  lowerBase.renderOrder = 20;
-  g.add(lowerBase);
+  // 1. Wide outer circular tiered base ring
+  const outerFoot = new Mesh(new CylinderGeometry(1.66, 1.72, 0.08, 48), obsidian);
+  outerFoot.position.set(0, FLOOR_Y - 0.24, 0);
+  outerFoot.renderOrder = 20;
+  g.add(outerFoot);
 
-  // Main beveled industrial square platform housing
-  const mainDeck = new Mesh(new BoxGeometry(2.96, 0.28, 2.12), steel);
-  mainDeck.position.set(0, FLOOR_Y - 0.12, -0.05);
-  mainDeck.renderOrder = 21;
-  g.add(mainDeck);
+  const outerRing = new Mesh(new CylinderGeometry(1.54, 1.64, 0.16, 48), whiteArm);
+  outerRing.position.set(0, FLOOR_Y - 0.13, 0);
+  outerRing.renderOrder = 21;
+  g.add(outerRing);
 
-  // Recessed central grating bed right under the avatar
-  const recessDeck = new Mesh(new BoxGeometry(2.18, 0.05, 1.56), dark);
-  recessDeck.position.set(0, FLOOR_Y + 0.025, -0.04);
-  recessDeck.renderOrder = 22;
-  g.add(recessDeck);
+  // Dark inner moat channel & glowing cyan ring seam
+  const moatDeck = new Mesh(new CylinderGeometry(1.28, 1.32, 0.05, 48), obsidian);
+  moatDeck.position.set(0, FLOOR_Y - 0.04, 0);
+  moatDeck.renderOrder = 21;
+  g.add(moatDeck);
 
-  // Raised chamfered side trim rails framing the recessed deck
-  for (const s of [-1, 1]) {
-    const sideRail = new Mesh(new BoxGeometry(0.24, 0.09, 1.88), joint);
-    sideRail.position.set(s * 1.24, FLOOR_Y + 0.04, -0.05);
-    sideRail.renderOrder = 23;
-    g.add(sideRail);
-  }
+  const moatGlowRing = new Mesh(new TorusGeometry(1.22, 0.022, 10, 48), cyanGlowMat);
+  moatGlowRing.rotation.x = Math.PI / 2;
+  moatGlowRing.position.set(0, FLOOR_Y - 0.01, 0);
+  moatGlowRing.renderOrder = 25;
+  g.add(moatGlowRing);
+
+  // 2. Elevated tapered pearl-white inner circular stage
+  const innerStage = new Mesh(new CylinderGeometry(1.02, 1.18, 0.22, 48), whiteArm);
+  innerStage.position.set(0, FLOOR_Y + 0.04, 0);
+  innerStage.renderOrder = 22;
+  g.add(innerStage);
+
+  const innerWell = new Mesh(new CylinderGeometry(0.84, 0.86, 0.04, 40), obsidian);
+  innerWell.position.set(0, FLOOR_Y + 0.145, 0);
+  innerWell.renderOrder = 23;
+  g.add(innerWell);
 
   // Subtle glowing circular assembly pad projection directly under the avatar
-  const glowPlaneGeo = new PlaneGeometry(1.75, 1.75);
+  const glowPlaneGeo = new PlaneGeometry(1.55, 1.55);
   glowPlaneGeo.rotateX(-Math.PI / 2);
   const padMat = glowMat(0xffffff, 0.85);
   padMat.map = getPadGlowTexture();
   const padGlow = new Mesh(glowPlaneGeo, padMat);
-  padGlow.position.set(0, FLOOR_Y + 0.06, 0);
+  padGlow.position.set(0, FLOOR_Y + 0.172, 0);
   padGlow.renderOrder = 24;
   g.add(padGlow);
 
-  // Live animated front telemetry strip (segmented cyan equalizer + colored LEDs)
+  // Small cyan status indicator strip on front-right rim of inner stage
+  const rimLed = new Mesh(new BoxGeometry(0.16, 0.032, 0.02), cyanGlowMat);
+  rimLed.position.set(0.56, FLOOR_Y + 0.05, 0.96);
+  rimLed.rotation.y = 0.52;
+  rimLed.renderOrder = 26;
+  g.add(rimLed);
+
+  // 3. Three curved containment pylons around the inner stage (left, right, and rear)
+  const pylonShape = new Shape();
+  pylonShape.moveTo(0.0, 0.0);
+  pylonShape.lineTo(0.22, 0.0);
+  pylonShape.quadraticCurveTo(0.12, 0.36, -0.1, 0.54);
+  pylonShape.lineTo(-0.22, 0.46);
+  pylonShape.quadraticCurveTo(-0.02, 0.3, 0.0, 0.0);
+  pylonShape.closePath();
+
+  const pylonGeo = new ExtrudeGeometry(pylonShape, {
+    depth: 0.14,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.015,
+    bevelSegments: 2,
+    curveSegments: 12,
+  });
+  pylonGeo.translate(0, 0, -0.07);
+
+  // Curved cyan inner glow strip hugging the inner face of each pylon
+  const stripShape = new Shape();
+  stripShape.moveTo(0.01, 0.06);
+  stripShape.quadraticCurveTo(-0.01, 0.28, -0.18, 0.45);
+  stripShape.lineTo(-0.14, 0.48);
+  stripShape.quadraticCurveTo(0.04, 0.3, 0.05, 0.06);
+  stripShape.closePath();
+  const stripGeo = new ExtrudeGeometry(stripShape, { depth: 0.08, bevelEnabled: false, curveSegments: 12 });
+  stripGeo.translate(0, 0, -0.04);
+
+  for (const ang of [Math.PI * 0.12, Math.PI * 0.88, -Math.PI * 0.5]) {
+    const holder = new Group();
+    holder.rotation.y = ang;
+
+    const pylon = new Mesh(pylonGeo, slateBlue);
+    pylon.position.set(0.92, FLOOR_Y + 0.13, 0);
+    pylon.renderOrder = 23;
+    holder.add(pylon);
+
+    const glowStrip = new Mesh(stripGeo, cyanGlowMat);
+    glowStrip.position.set(0.9, FLOOR_Y + 0.13, 0);
+    glowStrip.renderOrder = 26;
+    holder.add(glowStrip);
+
+    const capWhite = new Mesh(new BoxGeometry(0.16, 0.07, 0.16), whiteArm);
+    capWhite.position.set(0.76, FLOOR_Y + 0.62, 0);
+    capWhite.rotation.z = 0.38;
+    capWhite.renderOrder = 24;
+    holder.add(capWhite);
+
+    g.add(holder);
+  }
+
+  // 4. Left & right slate-blue floor wedge anchor blocks with glowing cyan top slits
+  for (const s of [-1, 1]) {
+    const wedge = new Group();
+    wedge.position.set(s * 1.12, FLOOR_Y - 0.1, 1.08);
+    wedge.rotation.y = -s * 0.58;
+
+    const block = new Mesh(new BoxGeometry(0.28, 0.18, 0.36), slateBlue);
+    block.rotation.x = 0.28;
+    block.renderOrder = 22;
+    wedge.add(block);
+
+    const slit = new Mesh(new BoxGeometry(0.05, 0.025, 0.24), cyanGlowMat);
+    slit.position.set(0, 0.095, 0);
+    slit.rotation.x = 0.28;
+    slit.renderOrder = 25;
+    wedge.add(slit);
+
+    g.add(wedge);
+  }
+
+  // 5. Front angled pearl-white telemetry console with live HUD screen & top radial badge
+  const consoleGroup = new Group();
+  consoleGroup.position.set(0, FLOOR_Y - 0.01, 1.38);
+  consoleGroup.rotation.x = -0.44;
+
+  const consoleFrame = new Mesh(new BoxGeometry(1.18, 0.42, 0.2), whiteArm);
+  consoleFrame.renderOrder = 23;
+  consoleGroup.add(consoleFrame);
+
   const fw = 512;
-  const fh = 64;
+  const fh = 128;
   const { canvas, ctx } = newCanvas(fw, fh);
   const frontTex = makeTexture(canvas);
   if (ctx) {
@@ -429,39 +586,70 @@ const createAssemblyPlatform = (steel: ShaderMaterial, dark: ShaderMaterial, joi
   }
 
   const frontScreenMat = trackFade(new MeshBasicMaterial({ map: frontTex, transparent: true }), 0.98);
-  const frontScreen = new Mesh(new PlaneGeometry(2.42, 0.24), frontScreenMat);
-  frontScreen.position.set(0, FLOOR_Y - 0.14, 1.025);
+  const frontScreen = new Mesh(new PlaneGeometry(1.04, 0.3), frontScreenMat);
+  frontScreen.position.set(0, 0, 0.106);
   frontScreen.renderOrder = 26;
-  g.add(frontScreen);
+  consoleGroup.add(frontScreen);
+
+  // Small circular radial dial badge perched on top-center of console
+  const badgeOuter = new Mesh(new CylinderGeometry(0.11, 0.11, 0.03, 24), cyanGlowMat);
+  badgeOuter.rotation.x = Math.PI / 2;
+  badgeOuter.position.set(0, 0.22, 0.09);
+  badgeOuter.renderOrder = 26;
+  consoleGroup.add(badgeOuter);
+
+  const badgeInner = new Mesh(new CylinderGeometry(0.06, 0.06, 0.04, 20), amberGlowMat);
+  badgeInner.rotation.x = Math.PI / 2;
+  badgeInner.position.set(0, 0.22, 0.095);
+  badgeInner.renderOrder = 27;
+  consoleGroup.add(badgeInner);
+
+  g.add(consoleGroup);
 
   return g;
 };
 
-/** Vertical steel diagnostic backboard directly behind the avatar's torso (matching image!). */
-const createDiagnosticBackboard = (steel: ShaderMaterial, dark: ShaderMaterial, joint: ShaderMaterial): Group => {
+/** Vertical diagnostic backboard behind the avatar's torso styled to match the white & slate stand. */
+const createDiagnosticBackboard = (
+  whiteArm: ShaderMaterial,
+  obsidian: ShaderMaterial,
+  slateBlue: ShaderMaterial,
+  cyanGlowMat: MeshBasicMaterial,
+): Group => {
   const g = new Group();
   g.name = "diagnostic-backboard";
 
   const boardZ = -0.82;
   const boardY = 2.08;
 
-  // Heavy industrial steel backing chassis
-  const frame = new Mesh(new BoxGeometry(1.98, 1.62, 0.16), steel);
+  // Pearl-white beveled outer chassis with slate-blue inner screen bezel & cyan accent bars
+  const outerFrame = new Mesh(new BoxGeometry(2.1, 1.74, 0.12), whiteArm);
+  outerFrame.position.set(0, boardY, boardZ - 0.02);
+  outerFrame.renderOrder = 20;
+  g.add(outerFrame);
+
+  const frame = new Mesh(new BoxGeometry(1.94, 1.58, 0.16), slateBlue);
   frame.position.set(0, boardY, boardZ);
   frame.renderOrder = 21;
   g.add(frame);
 
-  // Corner mounting brackets
+  for (const sy of [-1, 1]) {
+    const cyanTrim = new Mesh(new BoxGeometry(1.36, 0.045, 0.18), cyanGlowMat);
+    cyanTrim.position.set(0, boardY + sy * 0.81, boardZ);
+    cyanTrim.renderOrder = 24;
+    g.add(cyanTrim);
+  }
+
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
-      const cap = new Mesh(new BoxGeometry(0.18, 0.18, 0.2), joint);
+      const cap = new Mesh(new BoxGeometry(0.18, 0.18, 0.2), whiteArm);
       cap.position.set(sx * 0.94, boardY + sy * 0.76, boardZ);
       cap.renderOrder = 22;
       g.add(cap);
     }
   }
 
-  // Live animated diagnostic backboard display with left & right colored LED columns
+  // Live animated diagnostic backboard display
   const bw = 320;
   const bh = 256;
   const { canvas, ctx } = newCanvas(bw, bh);
@@ -478,7 +666,7 @@ const createDiagnosticBackboard = (steel: ShaderMaterial, dark: ShaderMaterial, 
   boardFace.renderOrder = 23;
   g.add(boardFace);
 
-  // Twin curved steel structural support pipes rising from the rear platform deck into the backboard
+  // Twin curved support pipes rising from the rear platform deck into the backboard
   for (const s of [-1, 1]) {
     const sup = new CatmullRomCurve3([
       new Vector3(s * 0.92, FLOOR_Y, -0.78),
@@ -486,7 +674,7 @@ const createDiagnosticBackboard = (steel: ShaderMaterial, dark: ShaderMaterial, 
       new Vector3(s * 0.76, FLOOR_Y + 1.45, -0.84),
       new Vector3(s * 0.62, boardY - 0.65, -0.84),
     ]);
-    const pipe = new Mesh(new TubeGeometry(sup, 16, 0.068, 10, false), dark);
+    const pipe = new Mesh(new TubeGeometry(sup, 16, 0.068, 10, false), obsidian);
     pipe.renderOrder = 21;
     g.add(pipe);
   }
@@ -494,54 +682,140 @@ const createDiagnosticBackboard = (steel: ShaderMaterial, dark: ShaderMaterial, 
   return g;
 };
 
-/** Massive overhead cylindrical mechanical gantry hub + 5 vertical umbilical cables! */
-const createOverheadGantryHub = (steel: ShaderMaterial, dark: ShaderMaterial, joint: ShaderMaterial): Group => {
+/**
+ * Overhead pearl-white sci-fi scanner hub with wide ceiling canopy, twin glowing cyan side emitter pods,
+ * curved live front HUD visor, floating cyan halo ring, and looped umbilical cables.
+ */
+const createOverheadGantryHub = (
+  whiteArm: ShaderMaterial,
+  obsidian: ShaderMaterial,
+  slateBlue: ShaderMaterial,
+  cyanGlowMat: MeshBasicMaterial,
+): Group => {
   const g = new Group();
   g.name = "overhead-gantry-hub";
 
-  // Bottom beveled circular hub rim
-  const lowerLip = new Mesh(new CylinderGeometry(1.06, 0.94, 0.24, 36), joint);
-  lowerLip.position.y = HUB_Y;
-  lowerLip.renderOrder = 24;
-  g.add(lowerLip);
+  // 1. Wide recessed circular ceiling canopy & glowing cyan perimeter seam (matched to bottom ring width)
+  const ceilingPlate = new Mesh(new CylinderGeometry(1.62, 1.7, 0.16, 48), whiteArm);
+  ceilingPlate.position.y = HUB_Y + 1.05;
+  ceilingPlate.renderOrder = 23;
+  g.add(ceilingPlate);
 
-  // Mid ribbed heavy cylindrical drum
-  const midDrum = new Mesh(new CylinderGeometry(1.14, 1.08, 0.56, 36), steel);
-  midDrum.position.y = HUB_Y + 0.38;
-  midDrum.renderOrder = 24;
-  g.add(midDrum);
+  const ceilingTrimRing = new Mesh(new TorusGeometry(1.52, 0.022, 10, 48), cyanGlowMat);
+  ceilingTrimRing.rotation.x = Math.PI / 2;
+  ceilingTrimRing.position.y = HUB_Y + 0.965;
+  ceilingTrimRing.renderOrder = 25;
+  g.add(ceilingTrimRing);
 
-  // Upper massive ceiling column
-  const upperDrum = new Mesh(new CylinderGeometry(1.02, 1.08, 1.35, 36), dark);
-  upperDrum.position.y = HUB_Y + 1.32;
-  upperDrum.renderOrder = 24;
-  g.add(upperDrum);
+  // 2. Upper slate collar & tapered pearl-white bowl housing
+  const upperCollar = new Mesh(new CylinderGeometry(1.16, 1.22, 0.34, 40), slateBlue);
+  upperCollar.position.y = HUB_Y + 0.8;
+  upperCollar.renderOrder = 24;
+  g.add(upperCollar);
 
-  // Small iconic warm glowing amber indicator slit on the front of the overhead hub
-  const amberSlit = new Mesh(new BoxGeometry(0.24, 0.048, 0.05), glowMat(AMBER_GLOW, 0.98));
-  amberSlit.position.set(0, HUB_Y + 0.42, 1.14);
-  amberSlit.renderOrder = 27;
-  g.add(amberSlit);
+  const mainBowl = new Mesh(new CylinderGeometry(1.22, 0.84, 0.56, 44), whiteArm);
+  mainBowl.position.y = HUB_Y + 0.36;
+  mainBowl.renderOrder = 24;
+  g.add(mainBowl);
 
-  // Dark underside recess
-  const recessGeo = new CircleGeometry(0.88, 32);
+  const lowerRim = new Mesh(new CylinderGeometry(0.84, 0.72, 0.1, 36), obsidian);
+  lowerRim.position.y = HUB_Y + 0.03;
+  lowerRim.renderOrder = 24;
+  g.add(lowerRim);
+
+  // Dark underside emitter recess
+  const recessGeo = new CircleGeometry(0.7, 32);
   recessGeo.rotateX(Math.PI / 2);
-  const recess = new Mesh(recessGeo, dark);
-  recess.position.y = HUB_Y - 0.11;
+  const recess = new Mesh(recessGeo, obsidian);
+  recess.position.y = HUB_Y - 0.02;
   recess.renderOrder = 23;
   g.add(recess);
 
-  // 5 heavy dark vertical umbilical cables dropping cleanly from overhead hub behind the avatar!
+  // 3. Curved live glowing cyan HUD visor cleanly outside the front of the tapered hub
+  const hw = 256;
+  const hh = 96;
+  const { canvas: hCanvas, ctx: hCtx } = newCanvas(hw, hh);
+  const hudTex = makeTexture(hCanvas);
+  if (hCtx) {
+    drawOverheadVisorHud(hCtx, hw, hh, 0, 0);
+    hudTex.needsUpdate = true;
+    hudPanels.push({ ctx: hCtx, tex: hudTex, w: hw, h: hh, draw: drawOverheadVisorHud });
+  }
+  const visorMat = trackFade(new MeshBasicMaterial({ map: hudTex, transparent: true, side: DoubleSide }), 0.96);
+  const visorGeo = new CylinderGeometry(1.145, 0.975, 0.25, 24, 1, true, -0.52, 1.04);
+  const visorMesh = new Mesh(visorGeo, visorMat);
+  visorMesh.position.y = HUB_Y + 0.36;
+  visorMesh.renderOrder = 26;
+  g.add(visorMesh);
+
+  // 4. Twin angled circular side emitter pods (left & right) facing forward/outward with glowing cyan rings
+  for (const s of [-1, 1]) {
+    const pod = new Group();
+    pod.position.set(s * 1.24, HUB_Y + 0.44, 0.12);
+    pod.rotation.z = -s * 0.42;
+    pod.rotation.y = -s * 0.34;
+
+    const podShell = new Mesh(new CylinderGeometry(0.3, 0.34, 0.28, 28), whiteArm);
+    podShell.rotation.z = Math.PI / 2;
+    podShell.renderOrder = 24;
+    pod.add(podShell);
+
+    const podGlowRing = new Mesh(new TorusGeometry(0.24, 0.036, 12, 28), cyanGlowMat);
+    podGlowRing.rotation.y = Math.PI / 2;
+    podGlowRing.position.x = s * 0.145;
+    podGlowRing.renderOrder = 26;
+    pod.add(podGlowRing);
+
+    const podCore = new Mesh(new CylinderGeometry(0.19, 0.16, 0.06, 24), obsidian);
+    podCore.rotation.z = Math.PI / 2;
+    podCore.position.x = s * 0.13;
+    podCore.renderOrder = 25;
+    pod.add(podCore);
+
+    g.add(pod);
+
+    // Curved ceiling power pipe sweeping from canopy into top of side pod
+    const topPipeCurve = new CatmullRomCurve3([
+      new Vector3(s * 1.28, HUB_Y + 1.05, 0.04),
+      new Vector3(s * 1.26, HUB_Y + 0.8, 0.1),
+      new Vector3(s * 1.12, HUB_Y + 0.62, 0.1),
+    ]);
+    const topPipe = new Mesh(new TubeGeometry(topPipeCurve, 12, 0.045, 8, false), obsidian);
+    topPipe.renderOrder = 23;
+    g.add(topPipe);
+
+    // Looped thin hanging cables under each side of the hub
+    for (const dx of [0.68, 0.84]) {
+      const loopCurve = new CatmullRomCurve3([
+        new Vector3(s * dx, HUB_Y + 0.08, -0.1),
+        new Vector3(s * (dx + 0.12), HUB_Y - 0.3, -0.06),
+        new Vector3(s * (dx + 0.28), HUB_Y - 0.24, 0.0),
+        new Vector3(s * (dx + 0.34), HUB_Y + 0.16, 0.04),
+      ]);
+      const loopCable = new Mesh(new TubeGeometry(loopCurve, 14, 0.016, 6, false), obsidian);
+      loopCable.renderOrder = 22;
+      g.add(loopCable);
+    }
+  }
+
+  // 5. Iconic floating glowing cyan halo ring beneath the overhead hub
+  const haloRing = new Mesh(new TorusGeometry(0.84, 0.022, 12, 48), cyanGlowMat);
+  haloRing.rotation.x = Math.PI / 2;
+  haloRing.position.y = HUB_Y - 0.18;
+  haloRing.renderOrder = 27;
+  g.add(haloRing);
+
+  // 6. Vertical umbilical cables dropping behind the avatar into the backboard
   const cableOffsets = [-0.46, -0.24, 0.0, 0.24, 0.46];
   cableOffsets.forEach((cx, idx) => {
     const cz = -0.58 - (idx % 2) * 0.1;
     const curve = new CatmullRomCurve3([
-      new Vector3(cx * 0.85, HUB_Y - 0.08, cz),
-      new Vector3(cx, HUB_Y - 0.85, cz - 0.04),
+      new Vector3(cx * 0.85, HUB_Y - 0.02, cz),
+      new Vector3(cx, HUB_Y - 0.55, cz - 0.06),
       new Vector3(cx * 0.92, 2.55, cz - 0.08),
       new Vector3(cx * 0.72, 1.95, -0.74),
     ]);
-    const cable = new Mesh(new TubeGeometry(curve, 18, 0.032, 8, false), dark);
+    const cable = new Mesh(new TubeGeometry(curve, 18, 0.032, 8, false), obsidian);
     cable.renderOrder = 22;
     g.add(cable);
   });
@@ -911,13 +1185,13 @@ const createUpperRoboticArms = (
   g.name = "upper-robotic-arms";
 
   for (const s of [-1, 1]) {
-    const colX = s * 1.96;
+    const colX = s * 2.04;
     const colZ = -0.14;
-    const mountY = 4.72;
+    const mountY = HUB_Y + 0.68;
 
     // White overhead cylindrical mounting column from ceiling down to pedestal base
-    const column = new Mesh(new CylinderGeometry(0.24, 0.36, 2.0, 28), whiteArm);
-    column.position.set(colX, mountY + 1.18, colZ);
+    const column = new Mesh(new CylinderGeometry(0.24, 0.36, 2.2, 28), whiteArm);
+    column.position.set(colX, mountY + 1.28, colZ);
     column.renderOrder = 22;
     g.add(column);
 
@@ -948,7 +1222,7 @@ const createLowerRoboticArms = (
 
   for (const s of [-1, 1]) {
     const arm = createAureonRoboticArm(s, whiteArm, obsidian, copper, amberGlowMat, chevronMat, false, 0);
-    arm.position.set(s * 1.9, FLOOR_Y, 0.12);
+    arm.position.set(s * 2.04, FLOOR_Y, 0.12);
     g.add(arm);
   }
 
@@ -974,19 +1248,18 @@ const init = (_parentGroup?: Group) => {
   rootGroup.position.set(0, CENTER_Y * (1 - CHAMBER_SCALE), 0);
   rootGroup.visible = false;
 
-  const steel = createRigMetalMaterial("steel");
-  const dark = createRigMetalMaterial("dark");
-  const joint = createRigMetalMaterial("joint");
   const whiteArm = createRigMetalMaterial("whiteArm");
   const obsidian = createRigMetalMaterial("obsidian");
   const copper = createRigMetalMaterial("copper");
+  const slateBlue = createRigMetalMaterial("slateBlue");
 
+  const cyanGlowMat = glowMat(CYAN_GLOW, 0.92);
   const amberGlowMat = glowMat(AMBER_GLOW, 0.92);
   const chevronMat = trackFade(new MeshBasicMaterial({ color: 0xeff6ff, transparent: true }), 0.96);
 
-  rootGroup.add(createAssemblyPlatform(steel, dark, joint));
-  rootGroup.add(createDiagnosticBackboard(steel, dark, joint));
-  rootGroup.add(createOverheadGantryHub(steel, dark, joint));
+  rootGroup.add(createAssemblyPlatform(whiteArm, obsidian, slateBlue, cyanGlowMat, amberGlowMat));
+  rootGroup.add(createDiagnosticBackboard(whiteArm, obsidian, slateBlue, cyanGlowMat));
+  rootGroup.add(createOverheadGantryHub(whiteArm, obsidian, slateBlue, cyanGlowMat));
   rootGroup.add(createUpperRoboticArms(whiteArm, obsidian, copper, amberGlowMat, chevronMat));
   rootGroup.add(createLowerRoboticArms(whiteArm, obsidian, copper, amberGlowMat, chevronMat));
 
