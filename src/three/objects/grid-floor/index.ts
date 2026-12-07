@@ -45,7 +45,7 @@ const init = () => {
 const tick = () => {
   if (!mesh || !(mesh.material instanceof ShaderMaterial)) return;
 
-  mesh.material.uniforms.uOpacity!.value = 0.2 + 0.8 * sceneWeightsInOut.about.in;
+  mesh.material.uniforms.uOpacity!.value = 0.08 + 0.32 * sceneWeightsInOut.about.in;
   mesh.material.uniforms.uTime!.value = gsap.ticker.time;
   mesh.material.uniforms.uProgress!.value = aboutProgress.value;
 

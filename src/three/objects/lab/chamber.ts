@@ -1,5 +1,6 @@
 import {
   AdditiveBlending,
+  BoxGeometry,
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
@@ -7,18 +8,14 @@ import {
   Color,
   CylinderGeometry,
   DoubleSide,
-  Float32BufferAttribute,
   Group,
   LineBasicMaterial,
   LinearSRGBColorSpace,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
-  Points,
-  PointsMaterial,
-  RingGeometry,
   ShaderMaterial,
-  TorusGeometry,
+  SphereGeometry,
   TubeGeometry,
   Vector3,
 } from "three";
@@ -27,25 +24,18 @@ import { sceneWeights, sceneWeightsInOut } from "../../../animations/scenes";
 import { aboutProgress } from "../../../animations/transitions/about";
 
 // ---------------------------------------------------------------------------
-// Layout constants (avatar stands at x=0, feet at FLOOR_Y)
+// Layout constants (avatar stands centered at x=0, feet near FLOOR_Y)
 // ---------------------------------------------------------------------------
 const FLOOR_Y = -0.35;
-const HALO_Y = 4.08;
-const TUBE_R = 1.18;
-const TUBE_BOT = FLOOR_Y - 0.04;
-const TUBE_TOP = HALO_Y + 0.10;
-const TUBE_H = TUBE_TOP - TUBE_BOT;
-const TUBE_MID = (TUBE_TOP + TUBE_BOT) * 0.5;
-
+const HUB_Y = 4.28;
 const CHAMBER_SCALE = 0.9;
 const CENTER_Y = 1.75;
 
-// Clinical ice-cyan / cryo-blue sci-fi palette (no purple)
-const ICE_WHITE = 0xe8fbff;
-const CRYO_CYAN = 0x3ad8ff;
-const DEEP_CYAN = 0x0f8fe0;
+const CYAN_GLOW = 0x4ce8ff;
+const ICE_WHITE = 0xe6fbff;
+const AMBER_GLOW = 0xffa438;
 
-type FadeMat = MeshBasicMaterial | LineBasicMaterial | PointsMaterial;
+type FadeMat = MeshBasicMaterial | LineBasicMaterial;
 
 // ---------------------------------------------------------------------------
 // Module state
@@ -53,12 +43,18 @@ type FadeMat = MeshBasicMaterial | LineBasicMaterial | PointsMaterial;
 let rootGroup: Group | null = null;
 let fadeMaterials: FadeMat[] = [];
 let shaderMats: ShaderMaterial[] = [];
-let rotatingMeshes: { mesh: Mesh; speed: number }[] = [];
 let ownedTextures: CanvasTexture[] = [];
-let ambientMotes: Points | null = null;
-let scanRing: Mesh | null = null;
-let scanMat: MeshBasicMaterial | null = null;
-let lastPanelDraw = -1;
+let lastHudDraw = -1;
+
+type AnimatedJoint = {
+  group: Group;
+  axis: "x" | "y" | "z";
+  baseAngle: number;
+  amp: number;
+  speed: number;
+  phase: number;
+};
+let animatedJoints: AnimatedJoint[] = [];
 
 type HudPanel = {
   ctx: CanvasRenderingContext2D;
@@ -69,19 +65,12 @@ type HudPanel = {
 };
 let hudPanels: HudPanel[] = [];
 
-let floorPoolTex: CanvasTexture | null = null;
-let bubbleTex: CanvasTexture | null = null;
-let dotTex: CanvasTexture | null = null;
+let padGlowTex: CanvasTexture | null = null;
 
 const trackFade = <T extends FadeMat>(mat: T, baseOpacity: number): T => {
   mat.userData.baseOpacity = baseOpacity;
   fadeMaterials.push(mat);
   return mat;
-};
-
-const rnd = (n: number) => {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
 };
 
 const makeTexture = (canvas: HTMLCanvasElement): CanvasTexture => {
@@ -99,158 +88,45 @@ const newCanvas = (w: number, h: number) => {
 };
 
 // ---------------------------------------------------------------------------
-// Procedural textures
+// Self-lit Industrial Robotics Bay Metal Shader (catches ocean-cyan backlight!)
 // ---------------------------------------------------------------------------
-
-/** Crisp glossy cryo-bubble sprite with translucent body, cyan rim, and sharp specular glint. */
-const getBubbleTexture = (): CanvasTexture => {
-  if (bubbleTex) return bubbleTex;
-  const size = 128;
-  const c = size / 2;
-  const { canvas, ctx } = newCanvas(size, size);
-
-  if (ctx) {
-    ctx.clearRect(0, 0, size, size);
-
-    // Translucent icy bubble interior + bright rim
-    const body = ctx.createRadialGradient(c, c, 4, c, c, 54);
-    body.addColorStop(0.0, "rgba(180, 240, 255, 0.06)");
-    body.addColorStop(0.62, "rgba(110, 225, 255, 0.16)");
-    body.addColorStop(0.84, "rgba(185, 246, 255, 0.72)");
-    body.addColorStop(0.94, "rgba(235, 252, 255, 0.92)");
-    body.addColorStop(1.0, "rgba(70, 200, 255, 0.0)");
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.arc(c, c, 54, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Primary sharp upper-left glass reflection glint
-    const glint = ctx.createRadialGradient(c - 17, c - 17, 1, c - 17, c - 17, 15);
-    glint.addColorStop(0, "rgba(255, 255, 255, 1.0)");
-    glint.addColorStop(0.45, "rgba(230, 252, 255, 0.85)");
-    glint.addColorStop(1, "rgba(255, 255, 255, 0.0)");
-    ctx.fillStyle = glint;
-    ctx.beginPath();
-    ctx.arc(c - 17, c - 17, 15, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Secondary soft lower-right refraction highlight
-    const glint2 = ctx.createRadialGradient(c + 16, c + 18, 1, c + 16, c + 18, 10);
-    glint2.addColorStop(0, "rgba(180, 246, 255, 0.75)");
-    glint2.addColorStop(1, "rgba(180, 246, 255, 0.0)");
-    ctx.fillStyle = glint2;
-    ctx.beginPath();
-    ctx.arc(c + 16, c + 18, 10, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  bubbleTex = makeTexture(canvas);
-  return bubbleTex;
-};
-
-/** Luminous radial cryo-liquid emitter pool under the avatar's feet. */
-const getFloorPoolTexture = (): CanvasTexture => {
-  if (floorPoolTex) return floorPoolTex;
-  const size = 512;
-  const c = size / 2;
-  const { canvas, ctx } = newCanvas(size, size);
-
-  if (ctx) {
-    ctx.clearRect(0, 0, size, size);
-
-    const pool = ctx.createRadialGradient(c, c, 8, c, c, 245);
-    pool.addColorStop(0.0, "rgba(235, 252, 255, 0.92)");
-    pool.addColorStop(0.26, "rgba(120, 232, 255, 0.72)");
-    pool.addColorStop(0.58, "rgba(24, 158, 238, 0.34)");
-    pool.addColorStop(0.84, "rgba(140, 238, 255, 0.55)");
-    pool.addColorStop(0.93, "rgba(225, 252, 255, 0.85)");
-    pool.addColorStop(1.0, "rgba(20, 150, 255, 0.0)");
-    ctx.fillStyle = pool;
-    ctx.fillRect(0, 0, size, size);
-
-    // Subtle concentric cryo emitter rings
-    for (const [rad, alpha, width] of [
-      [115, 0.55, 3],
-      [168, 0.45, 2],
-      [212, 0.85, 5],
-    ] as const) {
-      ctx.strokeStyle = `rgba(215, 250, 255, ${alpha})`;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      ctx.arc(c, c, rad, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  }
-
-  floorPoolTex = makeTexture(canvas);
-  return floorPoolTex;
-};
-
-const getDotTexture = (): CanvasTexture => {
-  if (dotTex) return dotTex;
-  const { canvas, ctx } = newCanvas(64, 64);
-  if (ctx) {
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, "rgba(230,252,255,1)");
-    g.addColorStop(0.35, "rgba(95,220,255,0.55)");
-    g.addColorStop(1, "rgba(50,180,255,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-  }
-  dotTex = makeTexture(canvas);
-  return dotTex;
-};
-
-// ---------------------------------------------------------------------------
-// Custom Shaders (work cleanly with zero scene lights!)
-// ---------------------------------------------------------------------------
-const COMMON_VERT = /* glsl */ `
-  varying vec2 vUv;
-  varying vec3 vN;
-  varying vec3 vV;
-  varying vec3 vWorldPos;
-  void main() {
-    vUv = uv;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
-    vN = normalize(mat3(modelMatrix) * normal);
-    vV = normalize(cameraPosition - wp.xyz);
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-/**
- * Self-lit brushed sci-fi metal shader (titanium-white or dark gunmetal)
- * with realistic studio specular highlights and cool cyan cryo-pod rim bounce.
- */
-const createCryoMetalMaterial = (variant: "titanium" | "gunmetal" | "chrome"): ShaderMaterial => {
+const createRigMetalMaterial = (variant: "steel" | "dark" | "joint" | "rust"): ShaderMaterial => {
   const presets = {
-    titanium: {
-      base: new Color("#9fb0c2"),
-      highlight: new Color("#e2edf7"),
-      shadow: new Color("#2c3b4c"),
-      rim: new Color("#56dcff"),
+    steel: {
+      base: new Color("#33485b"),
+      highlight: new Color("#84a8c4"),
+      shadow: new Color("#111b26"),
+      rim: new Color("#42c6f0"),
       specPower: 28.0,
-      specStr: 0.42,
-      rimStr: 0.48,
+      specStr: 0.44,
+      rimStr: 0.56,
     },
-    gunmetal: {
-      base: new Color("#273545"),
-      highlight: new Color("#657c94"),
-      shadow: new Color("#0c141f"),
-      rim: new Color("#38cfff"),
-      specPower: 34.0,
-      specStr: 0.48,
-      rimStr: 0.55,
+    dark: {
+      base: new Color("#1d2b38"),
+      highlight: new Color("#557088"),
+      shadow: new Color("#0a121a"),
+      rim: new Color("#34b2e0"),
+      specPower: 24.0,
+      specStr: 0.36,
+      rimStr: 0.45,
     },
-    chrome: {
-      base: new Color("#7f93a8"),
-      highlight: new Color("#f2f8ff"),
-      shadow: new Color("#1c2836"),
-      rim: new Color("#7de8ff"),
-      specPower: 52.0,
-      specStr: 0.72,
-      rimStr: 0.52,
+    joint: {
+      base: new Color("#486175"),
+      highlight: new Color("#b8d7ee"),
+      shadow: new Color("#162330"),
+      rim: new Color("#5ad8ff"),
+      specPower: 42.0,
+      specStr: 0.62,
+      rimStr: 0.58,
+    },
+    rust: {
+      base: new Color("#6e332d"),
+      highlight: new Color("#b8645a"),
+      shadow: new Color("#26100e"),
+      rim: new Color("#40a8d4"),
+      specPower: 18.0,
+      specStr: 0.25,
+      rimStr: 0.32,
     },
   }[variant];
 
@@ -267,12 +143,23 @@ const createCryoMetalMaterial = (variant: "titanium" | "gunmetal" | "chrome"): S
       uSpecStr: { value: presets.specStr },
       uRimStr: { value: presets.rimStr },
     },
-    vertexShader: COMMON_VERT,
-    fragmentShader: /* glsl */ `
-      varying vec2 vUv;
+    vertexShader: /* glsl */ `
       varying vec3 vN;
       varying vec3 vV;
       varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vV;
+      varying vec3 vWorldPos;
+
       uniform float uOpacity;
       uniform vec3 uBase;
       uniform vec3 uHighlight;
@@ -286,30 +173,27 @@ const createCryoMetalMaterial = (variant: "titanium" | "gunmetal" | "chrome"): S
         vec3 N = normalize(vN);
         vec3 V = normalize(vV);
 
-        vec3 keyDir = normalize(vec3(0.35, 0.78, 0.52));
-        vec3 fillDir = normalize(vec3(-0.65, 0.25, 0.72));
-        vec3 cryoGlowDir = normalize(vec3(0.0, -0.4, 0.92));
+        vec3 keyDir = normalize(vec3(0.32, 0.80, 0.50));
+        vec3 oceanBack = normalize(vec3(0.0, 0.35, -0.94));
 
+        float wrapKey = smoothstep(-0.35, 1.0, dot(N, keyDir));
         float ndlKey = clamp(dot(N, keyDir), 0.0, 1.0);
-        float ndlFill = clamp(dot(N, fillDir), 0.0, 1.0);
-        float ndlCryo = clamp(dot(N, cryoGlowDir), 0.0, 1.0);
+        float ndlOcean = clamp(dot(N, oceanBack) * 0.5 + 0.5, 0.0, 1.0);
 
-        float wrapKey = smoothstep(-0.3, 1.0, dot(N, keyDir));
-        vec3 col = mix(uShadow, uBase, clamp(wrapKey * 0.85 + ndlFill * 0.28, 0.0, 1.0));
-        col = mix(col, uHighlight, pow(ndlKey, 2.2) * 0.58);
+        vec3 col = mix(uShadow, uBase, wrapKey * 0.86);
+        col = mix(col, uHighlight, pow(ndlKey, 2.2) * 0.45);
 
-        // Brushed horizontal metal micro-grain
-        float brush = sin(vWorldPos.y * 95.0) * 0.025;
-        col += brush;
+        // Industrial machined micro-ribbing
+        float rib = sin(vWorldPos.y * 70.0) * 0.018;
+        col += rib;
 
-        // Crisp metallic specular highlight
         vec3 H = normalize(keyDir + V);
         float spec = pow(clamp(dot(N, H), 0.0, 1.0), uSpecPower) * uSpecStr;
         col += uHighlight * spec;
 
-        // Cool icy-cyan rim reflection from the illuminated cryo chamber
-        float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.5);
-        col += uRim * (fresnel * uRimStr + ndlCryo * 0.09);
+        // Cool ocean-blue backlight rim from the underwater observation window behind the rig!
+        float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.3);
+        col += uRim * (fresnel * uRimStr + ndlOcean * 0.14);
 
         gl_FragColor = vec4(col, uOpacity);
       }
@@ -319,434 +203,6 @@ const createCryoMetalMaterial = (variant: "titanium" | "gunmetal" | "chrome"): S
   return m;
 };
 
-/** Crystal-clear cryo-liquid containment glass wall with specular streaks & fluid shimmer. */
-const createCryoGlassMaterial = (): ShaderMaterial => {
-  const m = new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: DoubleSide,
-    blending: AdditiveBlending,
-    uniforms: {
-      uTime: { value: 0 },
-      uOpacity: { value: 0 },
-    },
-    vertexShader: COMMON_VERT,
-    fragmentShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vN;
-      varying vec3 vV;
-      uniform float uTime;
-      uniform float uOpacity;
-
-      void main() {
-        float vd = abs(dot(normalize(vN), normalize(vV)));
-        float rim = pow(1.0 - vd, 2.5);
-        float sharpEdge = pow(1.0 - vd, 6.0);
-
-        // Crisp studio cylindrical glass reflections along left & right curves
-        float streak1 = exp(-pow((vUv.x - 0.14) * 32.0, 2.0)) * 0.55;
-        float streak2 = exp(-pow((vUv.x - 0.36) * 48.0, 2.0)) * 0.28;
-        float streak3 = exp(-pow((vUv.x - 0.84) * 30.0, 2.0)) * 0.50;
-        float streaks = streak1 + streak2 + streak3;
-
-        // Soft glowing liquid illumination strongest near top & bottom LED halos
-        float topGlow = smoothstep(0.76, 1.0, vUv.y);
-        float botGlow = smoothstep(0.28, 0.0, vUv.y);
-        float endGlow = max(topGlow * 0.75, botGlow * 0.85);
-
-        // Gentle rising cryo-fluid caustic shimmer
-        float caustic = sin(vUv.y * 24.0 - uTime * 1.1 + sin(vUv.x * 18.0 + uTime * 0.5)) * 0.5 + 0.5;
-        caustic = pow(caustic, 3.0) * 0.08 * (0.4 + endGlow);
-
-        vec3 iceBlue = vec3(0.14, 0.68, 0.98);
-        vec3 brightIce = vec3(0.84, 0.97, 1.0);
-        vec3 col = mix(iceBlue, brightIce, clamp(sharpEdge * 0.9 + streaks * 0.7 + endGlow * 0.45, 0.0, 1.0));
-
-        float alpha = 0.045 + rim * 0.42 + sharpEdge * 0.38 + streaks * 0.22 + endGlow * 0.24 + caustic;
-        gl_FragColor = vec4(col, alpha * uOpacity);
-      }
-    `,
-  });
-  shaderMats.push(m);
-  return m;
-};
-
-/** GPU-animated rising cryo-bubbles suspended INSIDE the liquid glass cylinder. */
-const createCryoBubbles = (): Points => {
-  const count = 380;
-  const positions = new Float32Array(count * 3);
-  const aRadius = new Float32Array(count);
-  const aAngle = new Float32Array(count);
-  const aPhase = new Float32Array(count);
-  const aSpeed = new Float32Array(count);
-  const aSize = new Float32Array(count);
-  const aWobble = new Float32Array(count);
-
-  for (let i = 0; i < count; i++) {
-    // Concentrate bubbles in a rich cylinder shell around the avatar (r = 0.35 .. TUBE_R * 0.88)
-    // with some fine micro-fizz closer to center so the avatar stays clearly readable
-    const ringBias = Math.pow(rnd(i * 1.7 + 3.1), 0.55);
-    const r = 0.28 + ringBias * (TUBE_R * 0.88 - 0.28);
-    const ang = rnd(i * 2.9 + 7.3) * Math.PI * 2;
-
-    aRadius[i] = r;
-    aAngle[i] = ang;
-    aPhase[i] = rnd(i * 4.3 + 1.1);
-    aSpeed[i] = 0.045 + rnd(i * 5.7 + 2.2) * 0.095;
-    // Mix of tiny pinpoint sparkling fizz (70%) and distinct larger glossy cryo-bubbles (30%)
-    const isLarge = rnd(i * 7.1 + 9.4) > 0.70;
-    aSize[i] = isLarge ? 16.0 + rnd(i * 8.3) * 20.0 : 5.5 + rnd(i * 8.3) * 8.5;
-    aWobble[i] = 0.5 + rnd(i * 9.7) * 1.6;
-
-    positions[i * 3] = Math.cos(ang) * r;
-    positions[i * 3 + 1] = TUBE_MID;
-    positions[i * 3 + 2] = Math.sin(ang) * r;
-  }
-
-  const geo = new BufferGeometry();
-  geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  geo.setAttribute("aRadius", new Float32BufferAttribute(aRadius, 1));
-  geo.setAttribute("aAngle", new Float32BufferAttribute(aAngle, 1));
-  geo.setAttribute("aPhase", new Float32BufferAttribute(aPhase, 1));
-  geo.setAttribute("aSpeed", new Float32BufferAttribute(aSpeed, 1));
-  geo.setAttribute("aSize", new Float32BufferAttribute(aSize, 1));
-  geo.setAttribute("aWobble", new Float32BufferAttribute(aWobble, 1));
-
-  const mat = new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    uniforms: {
-      uTime: { value: 0 },
-      uOpacity: { value: 0 },
-      uTexture: { value: getBubbleTexture() },
-      uBottomY: { value: FLOOR_Y + 0.06 },
-      uHeight: { value: HALO_Y - FLOOR_Y - 0.10 },
-    },
-    vertexShader: /* glsl */ `
-      attribute float aRadius;
-      attribute float aAngle;
-      attribute float aPhase;
-      attribute float aSpeed;
-      attribute float aSize;
-      attribute float aWobble;
-
-      uniform float uTime;
-      uniform float uBottomY;
-      uniform float uHeight;
-
-      varying float vAlpha;
-      varying float vBright;
-
-      void main() {
-        float t = fract(aPhase + uTime * aSpeed);
-        float y = uBottomY + t * uHeight;
-
-        // Gentle helical liquid drift
-        float ang = aAngle + uTime * 0.08 * aWobble + sin(t * 9.0 + aPhase * 12.0) * 0.06;
-        float r = aRadius + sin(t * 7.0 + aPhase * 18.0) * 0.035;
-
-        vec3 pos = vec3(cos(ang) * r, y, sin(ang) * r);
-        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-        gl_Position = projectionMatrix * mvPosition;
-
-        // Smooth fade in at bottom emitter & out at top LED ring
-        float fadeEdge = smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.86, t);
-        // Brighter shimmer near bottom & top LED halos
-        vBright = 0.72 + 0.28 * max(smoothstep(0.25, 0.0, t), smoothstep(0.75, 1.0, t));
-        vAlpha = fadeEdge;
-
-        gl_PointSize = aSize * (9.5 / max(-mvPosition.z, 1.0));
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uTexture;
-      uniform float uOpacity;
-      varying float vAlpha;
-      varying float vBright;
-
-      void main() {
-        vec4 tex = texture2D(uTexture, gl_PointCoord);
-        if (tex.a < 0.02) discard;
-        vec3 col = tex.rgb * vBright;
-        gl_FragColor = vec4(col, tex.a * vAlpha * uOpacity * 0.92);
-      }
-    `,
-  });
-  shaderMats.push(mat);
-
-  const pts = new Points(geo, mat);
-  pts.name = "cryo-bubbles";
-  pts.renderOrder = 25;
-  pts.frustumCulled = false;
-  return pts;
-};
-
-// ---------------------------------------------------------------------------
-// Live Animated Canvas HUD Drawers (matching reference medical console + side screens!)
-// ---------------------------------------------------------------------------
-
-/** Draws a crisp stylized anatomical body scan figure on a 2D canvas. */
-const drawAnatomicalFigure = (
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  topY: number,
-  scale: number,
-  t: number,
-) => {
-  ctx.save();
-  ctx.translate(cx, topY);
-  ctx.scale(scale, scale);
-
-  // Subtle glow aura
-  const grad = ctx.createRadialGradient(0, 62, 4, 0, 62, 58);
-  grad.addColorStop(0, "rgba(85, 225, 255, 0.35)");
-  grad.addColorStop(1, "rgba(20, 140, 230, 0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(-50, 0, 100, 135);
-
-  ctx.fillStyle = "rgba(150, 240, 255, 0.82)";
-  ctx.strokeStyle = "rgba(215, 252, 255, 0.95)";
-  ctx.lineWidth = 1.6;
-
-  // Head
-  ctx.beginPath();
-  ctx.arc(0, 12, 9, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Torso
-  ctx.beginPath();
-  ctx.moveTo(-14, 26);
-  ctx.lineTo(14, 26);
-  ctx.lineTo(11, 66);
-  ctx.lineTo(-11, 66);
-  ctx.closePath();
-  ctx.fill();
-
-  // Arms
-  ctx.lineWidth = 5.5;
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "rgba(140, 235, 255, 0.85)";
-  ctx.beginPath();
-  ctx.moveTo(-15, 29);
-  ctx.lineTo(-24, 65);
-  ctx.moveTo(15, 29);
-  ctx.lineTo(24, 65);
-  ctx.stroke();
-
-  // Legs
-  ctx.lineWidth = 6.5;
-  ctx.beginPath();
-  ctx.moveTo(-6, 66);
-  ctx.lineTo(-8, 118);
-  ctx.moveTo(6, 66);
-  ctx.lineTo(8, 118);
-  ctx.stroke();
-
-  // Moving cyan horizontal scan bar across figure
-  const scanY = 6 + ((t * 36) % 116);
-  ctx.strokeStyle = "rgba(235, 255, 255, 0.95)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-30, scanY);
-  ctx.lineTo(30, scanY);
-  ctx.stroke();
-
-  ctx.restore();
-};
-
-/** Front pedestal medical console HUD: ECG pulse, anatomical scan, and live percentage. */
-const drawPedestalConsoleHud = (
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  t: number,
-  progress: number,
-) => {
-  // Deep clinical dark-glass console backdrop
-  ctx.fillStyle = "#04111e";
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle inner vignette glow
-  const bgGlow = ctx.createRadialGradient(w * 0.45, h * 0.55, 10, w * 0.45, h * 0.55, w * 0.55);
-  bgGlow.addColorStop(0, "rgba(22, 130, 200, 0.24)");
-  bgGlow.addColorStop(1, "rgba(4, 15, 28, 0.0)");
-  ctx.fillStyle = bgGlow;
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle horizontal grid lines
-  ctx.strokeStyle = "rgba(60, 195, 255, 0.12)";
-  ctx.lineWidth = 1;
-  for (let y = 24; y < h; y += 22) {
-    ctx.beginPath();
-    ctx.moveTo(12, y);
-    ctx.lineTo(w - 12, y);
-    ctx.stroke();
-  }
-
-  // Outer glowing border
-  ctx.strokeStyle = "rgba(95, 228, 255, 0.78)";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(6, 6, w - 12, h - 12);
-
-  // Header status text
-  ctx.fillStyle = "rgba(180, 244, 255, 0.92)";
-  ctx.font = "bold 18px monospace";
-  ctx.textAlign = "left";
-  ctx.fillText("STASIS RECOVERY IN PROGRESS", 22, 34);
-
-  // Blinking status LED dot
-  const blink = 0.5 + 0.5 * Math.sin(t * 5.0);
-  ctx.fillStyle = `rgba(90, 240, 255, ${0.4 + 0.6 * blink})`;
-  ctx.beginPath();
-  ctx.arc(w - 28, 27, 6, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Live ECG heartbeat waveform (left/center panel)
-  ctx.save();
-  ctx.strokeStyle = "#62ebff";
-  ctx.shadowColor = "#38d8ff";
-  ctx.shadowBlur = 8;
-  ctx.lineWidth = 2.8;
-  ctx.beginPath();
-  const ecgX0 = 22;
-  const ecgW = 315;
-  const ecgY = 104;
-  for (let i = 0; i <= 90; i++) {
-    const u = i / 90;
-    const x = ecgX0 + u * ecgW;
-    const phase = (u * 3.0 - t * 0.65) % 1;
-    const p = phase < 0 ? phase + 1 : phase;
-    let dy = 0;
-    if (p > 0.36 && p < 0.42) dy = -10 * Math.sin(((p - 0.36) / 0.06) * Math.PI);
-    else if (p >= 0.45 && p < 0.48) dy = 14 * Math.sin(((p - 0.45) / 0.03) * Math.PI);
-    else if (p >= 0.48 && p < 0.53) dy = -42 * Math.sin(((p - 0.48) / 0.05) * Math.PI);
-    else if (p >= 0.53 && p < 0.57) dy = 20 * Math.sin(((p - 0.53) / 0.04) * Math.PI);
-    else if (p > 0.63 && p < 0.74) dy = -12 * Math.sin(((p - 0.63) / 0.11) * Math.PI);
-    if (i === 0) ctx.moveTo(x, ecgY + dy);
-    else ctx.lineTo(x, ecgY + dy);
-  }
-  ctx.stroke();
-  ctx.restore();
-
-  // Divider line
-  ctx.strokeStyle = "rgba(85, 220, 255, 0.35)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(22, 154);
-  ctx.lineTo(340, 154);
-  ctx.stroke();
-
-  // Large bold live percentage readout (synced with aboutProgress, like "98%" in reference!)
-  const pct = Math.min(100, Math.max(0, Math.round(progress * 100)));
-  ctx.save();
-  ctx.fillStyle = "#e4fbff";
-  ctx.shadowColor = "#38d8ff";
-  ctx.shadowBlur = 12;
-  ctx.font = "bold 62px monospace";
-  ctx.textAlign = "left";
-  ctx.fillText(`${pct}%`, 26, 224);
-  ctx.restore();
-
-  // Mini vitals telemetry bars next to percentage
-  const barsX = 212;
-  const barLabels = ["O2", "CRYO", "SYNC"];
-  const barVals = [0.92, 0.84 + 0.08 * Math.sin(t * 1.6), Math.max(0.18, progress)];
-  barLabels.forEach((lbl, idx) => {
-    const by = 174 + idx * 20;
-    ctx.fillStyle = "rgba(145, 232, 255, 0.78)";
-    ctx.font = "bold 12px monospace";
-    ctx.fillText(lbl, barsX, by + 10);
-
-    ctx.fillStyle = "rgba(30, 110, 165, 0.42)";
-    ctx.fillRect(barsX + 44, by + 1, 80, 10);
-
-    ctx.fillStyle = "#4de4ff";
-    ctx.fillRect(barsX + 44, by + 1, 80 * barVals[idx]!, 10);
-  });
-
-  // Right-side anatomical scan box
-  ctx.strokeStyle = "rgba(80, 218, 255, 0.45)";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(360, 48, 134, 194);
-  drawAnatomicalFigure(ctx, 427, 64, 1.32, t);
-};
-
-/** Left & right flanking background biometric HUD monitors (matching upper monitors in image). */
-const drawSideMonitorHud = (
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  t: number,
-  _progress: number,
-  variant: "body" | "radar",
-) => {
-  ctx.fillStyle = "rgba(4, 18, 32, 0.88)";
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.strokeStyle = "rgba(80, 224, 255, 0.78)";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(4, 4, w - 8, h - 8);
-
-  // Corner accent ticks
-  ctx.fillStyle = "#b8f6ff";
-  ctx.fillRect(4, 4, 24, 5);
-  ctx.fillRect(w - 28, 4, 24, 5);
-  ctx.fillRect(4, h - 9, 24, 5);
-  ctx.fillRect(w - 28, h - 9, 24, 5);
-
-  if (variant === "body") {
-    ctx.fillStyle = "rgba(160, 240, 255, 0.88)";
-    ctx.font = "bold 15px monospace";
-    ctx.fillText("BIO-SCAN // ACTIVE", 18, 28);
-    drawAnatomicalFigure(ctx, w * 0.34, 42, 1.35, t);
-
-    // Side data readouts
-    ctx.fillStyle = "rgba(120, 228, 255, 0.78)";
-    ctx.font = "12px monospace";
-    const lines = ["HR: 64 BPM", "TEMP: 4.2°C", "NEURAL: OK", "POD: LOCKED"];
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, w * 0.56, 68 + idx * 28);
-      ctx.fillStyle = "rgba(65, 210, 255, 0.45)";
-      ctx.fillRect(w * 0.56, 74 + idx * 28, 86 * (0.65 + 0.3 * Math.sin(t * 1.4 + idx)), 4);
-      ctx.fillStyle = "rgba(120, 228, 255, 0.78)";
-    });
-  } else {
-    ctx.fillStyle = "rgba(160, 240, 255, 0.88)";
-    ctx.font = "bold 15px monospace";
-    ctx.fillText("CRYO TELEMETRY", 18, 28);
-
-    const cx = w * 0.34;
-    const cy = h * 0.56;
-    for (const r of [24, 44, 62]) {
-      ctx.strokeStyle = "rgba(75, 218, 255, 0.45)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    // Rotating radar sweep arc
-    const ang = t * 1.4;
-    ctx.strokeStyle = "#b5f8ff";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 52, ang, ang + 1.1);
-    ctx.stroke();
-
-    // Right waveform bars
-    for (let i = 0; i < 6; i++) {
-      const val = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.1 + i * 1.3));
-      const bx = w * 0.60 + i * 16;
-      const bh = 90 * val;
-      ctx.fillStyle = "rgba(72, 220, 255, 0.75)";
-      ctx.fillRect(bx, h - 34 - bh, 10, bh);
-    }
-  }
-};
-
-// ---------------------------------------------------------------------------
-// 3D Geometry Builders
-// ---------------------------------------------------------------------------
 const glowMat = (color: number, opacity: number) =>
   trackFade(
     new MeshBasicMaterial({
@@ -759,370 +215,606 @@ const glowMat = (color: number, opacity: number) =>
     opacity,
   );
 
-const flatRing = (inner: number, outer: number, y: number, color: number, opacity: number, order = 25) => {
-  const geo = new RingGeometry(inner, outer, 96);
-  geo.rotateX(-Math.PI / 2);
-  const mesh = new Mesh(geo, glowMat(color, opacity));
-  mesh.position.y = y;
-  mesh.renderOrder = order;
-  return mesh;
+const getPadGlowTexture = (): CanvasTexture => {
+  if (padGlowTex) return padGlowTex;
+  const size = 256;
+  const c = size / 2;
+  const { canvas, ctx } = newCanvas(size, size);
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    const g = ctx.createRadialGradient(c, c, 6, c, c, 120);
+    g.addColorStop(0.0, "rgba(130, 235, 255, 0.58)");
+    g.addColorStop(0.45, "rgba(42, 165, 225, 0.28)");
+    g.addColorStop(1.0, "rgba(12, 80, 140, 0.0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.strokeStyle = "rgba(125, 232, 255, 0.5)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(c, c, 86, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  padGlowTex = makeTexture(canvas);
+  return padGlowTex;
 };
 
-const torusRing = (radius: number, tube: number, y: number, mat: FadeMat | ShaderMaterial, order = 26) => {
-  const mesh = new Mesh(new TorusGeometry(radius, tube, 12, 128), mat);
-  mesh.rotation.x = Math.PI / 2;
-  mesh.position.y = y;
-  mesh.renderOrder = order;
-  return mesh;
-};
+// ---------------------------------------------------------------------------
+// Live Animated Console Drawers (Platform Front Bar + Rear Backboard Panel)
+// ---------------------------------------------------------------------------
 
-/** Crystal-clear cryo-glass containment cylinder with bright top/bottom LED halo rings & sleek side struts. */
-const createGlassTube = (): Group => {
-  const g = new Group();
-  g.name = "cryo-glass-tube";
+/** Front platform strip: central cyan segmented equalizer bar + colored status LEDs (from image!). */
+const drawPlatformFrontPanel = (
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  progress: number,
+) => {
+  ctx.fillStyle = "#0e1924";
+  ctx.fillRect(0, 0, w, h);
 
-  // Main outer glass cylinder
-  const shell = new Mesh(new CylinderGeometry(TUBE_R, TUBE_R, TUBE_H, 72, 1, true), createCryoGlassMaterial());
-  shell.position.y = TUBE_MID;
-  shell.renderOrder = 22;
-  g.add(shell);
+  ctx.strokeStyle = "#355168";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 3, w - 6, h - 6);
 
-  // Inner faint glass refraction wall for thick cryo-cylinder depth
-  const innerShell = new Mesh(
-    new CylinderGeometry(TUBE_R * 0.96, TUBE_R * 0.96, TUBE_H, 64, 1, true),
-    glowMat(DEEP_CYAN, 0.04),
-  );
-  innerShell.position.y = TUBE_MID;
-  innerShell.renderOrder = 21;
-  g.add(innerShell);
+  // Left tiny multi-color status LEDs (amber, red, green)
+  const leftLeds = ["#ff9d3b", "#ff4747", "#4bf296", "#42d8ff"];
+  leftLeds.forEach((col, i) => {
+    const blink = 0.55 + 0.45 * Math.sin(t * (2.2 + i) + i * 1.4);
+    ctx.fillStyle = col;
+    ctx.globalAlpha = blink;
+    ctx.fillRect(26 + i * 22, h * 0.5 - 7, 12, 14);
+  });
+  ctx.globalAlpha = 1.0;
 
-  // Iconic bright glowing white-cyan circular LED halo rings at TOP & BOTTOM inside the glass!
-  g.add(torusRing(TUBE_R * 0.92, 0.036, HALO_Y - 0.02, glowMat(ICE_WHITE, 1.0), 28));
-  g.add(torusRing(TUBE_R * 0.92, 0.075, HALO_Y - 0.02, glowMat(CRYO_CYAN, 0.55), 27));
-  g.add(torusRing(TUBE_R * 0.72, 0.018, HALO_Y + 0.02, glowMat(CRYO_CYAN, 0.75), 27));
+  // Iconic central segmented glowing cyan equalizer/progress bar (|||||||||||||||||)
+  const segCount = 24;
+  const barW = 246;
+  const barX = (w - barW) * 0.5;
+  const segW = barW / segCount;
+  const activeCount = Math.max(4, Math.round(segCount * (0.28 + 0.72 * progress)));
 
-  g.add(torusRing(TUBE_R * 0.93, 0.034, FLOOR_Y + 0.04, glowMat(ICE_WHITE, 0.98), 28));
-  g.add(torusRing(TUBE_R * 0.93, 0.072, FLOOR_Y + 0.04, glowMat(CRYO_CYAN, 0.58), 27));
+  ctx.fillStyle = "#061018";
+  ctx.fillRect(barX - 6, 12, barW + 12, h - 24);
+  ctx.strokeStyle = "#3c6884";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(barX - 6, 12, barW + 12, h - 24);
 
-  // 4 sleek brushed-chrome & gunmetal vertical containment struts placed on sides/back (front stays clear!)
-  const strutMetal = createCryoMetalMaterial("gunmetal");
-  const chromeCollar = createCryoMetalMaterial("chrome");
-  const stripMat = glowMat(CRYO_CYAN, 0.85);
-  const strutAngles = [0.42 * Math.PI, -0.42 * Math.PI, 0.76 * Math.PI, -0.76 * Math.PI];
-
-  for (const ang of strutAngles) {
-    const sx = Math.sin(ang);
-    const sz = Math.cos(ang);
-    const r = TUBE_R + 0.045;
-
-    const strut = new Mesh(new CylinderGeometry(0.042, 0.042, TUBE_H, 14), strutMetal);
-    strut.position.set(sx * r, TUBE_MID, sz * r);
-    strut.renderOrder = 23;
-    g.add(strut);
-
-    // Thin inner glowing cyan LED strip facing inward
-    const strip = new Mesh(new CylinderGeometry(0.011, 0.011, TUBE_H * 0.94, 8), stripMat);
-    strip.position.set(sx * (TUBE_R - 0.01), TUBE_MID, sz * (TUBE_R - 0.01));
-    strip.renderOrder = 24;
-    g.add(strip);
-
-    // Metallic clamp collars along each vertical strut
-    for (const cy of [FLOOR_Y + 0.55, TUBE_MID, HALO_Y - 0.55]) {
-      const clamp = new Mesh(new CylinderGeometry(0.062, 0.062, 0.09, 14), chromeCollar);
-      clamp.position.set(sx * r, cy, sz * r);
-      clamp.renderOrder = 24;
-      g.add(clamp);
-    }
+  for (let i = 0; i < segCount; i++) {
+    const isLit = i < activeCount;
+    const wave = 0.78 + 0.22 * Math.sin(t * 4.5 - i * 0.45);
+    ctx.fillStyle = isLit ? `rgba(105, 242, 255, ${wave})` : "rgba(25, 65, 92, 0.45)";
+    ctx.fillRect(barX + i * segW + 2, 18, segW - 4, h - 36);
   }
 
-  // Heavy machined metallic rings clamping top & bottom of the glass tube
-  g.add(torusRing(TUBE_R + 0.035, 0.065, TUBE_TOP, chromeCollar, 26));
-  g.add(torusRing(TUBE_R + 0.035, 0.065, TUBE_BOT, chromeCollar, 26));
+  // Right status sockets & blinking amber/cyan lights
+  const rightColors = ["#42d8ff", "#ff9d3b", "#4bf296"];
+  rightColors.forEach((col, i) => {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.1 + i * 2.1);
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.45 + 0.55 * pulse;
+    ctx.fillRect(w - 110 + i * 28, h * 0.5 - 7, 14, 14);
+  });
+  ctx.globalAlpha = 1.0;
+};
+
+/** Rear vertical diagnostic backboard right behind the avatar (with left/right vertical LED columns!). */
+const drawBackboardHud = (
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  progress: number,
+) => {
+  ctx.fillStyle = "#101c28";
+  ctx.fillRect(0, 0, w, h);
+
+  // Dark inner bay panel
+  ctx.fillStyle = "#08121c";
+  ctx.fillRect(38, 18, w - 76, h - 36);
+  ctx.strokeStyle = "#3a576e";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(38, 18, w - 76, h - 36);
+
+  // Left & right vertical columns of tiny colored status LEDs (matching reference backboard!)
+  const ledPalette = ["#4bf296", "#4bf296", "#ffaa3b", "#ff4747", "#42dcff", "#4bf296", "#ffaa3b"];
+  for (const colX of [14, w - 28]) {
+    for (let i = 0; i < ledPalette.length; i++) {
+      const blink = 0.5 + 0.5 * Math.sin(t * (1.8 + i * 0.4) + colX + i);
+      ctx.fillStyle = ledPalette[i]!;
+      ctx.globalAlpha = 0.45 + 0.55 * blink;
+      ctx.fillRect(colX, 34 + i * 26, 14, 14);
+    }
+  }
+  ctx.globalAlpha = 1.0;
+
+  // Subtle horizontal cyan diagnostic telemetry lines inside the backboard
+  ctx.fillStyle = "rgba(85, 224, 255, 0.55)";
+  ctx.font = "bold 14px monospace";
+  ctx.fillText(`UNIT SYNC ${Math.round(progress * 100)}%`, 52, 46);
+
+  for (let r = 0; r < 6; r++) {
+    const rw = 42 + ((r * 37) % 115);
+    ctx.fillStyle = r % 3 === 0 ? "rgba(255, 165, 65, 0.55)" : "rgba(75, 212, 255, 0.42)";
+    ctx.fillRect(52, 66 + r * 24, rw, 8);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// 3D Geometry Builders
+// ---------------------------------------------------------------------------
+
+/** Heavy chamfered square steel platform stand with front equalizer console & floor cables. */
+const createAssemblyPlatform = (
+  steel: ShaderMaterial,
+  dark: ShaderMaterial,
+  joint: ShaderMaterial,
+  rust: ShaderMaterial,
+): Group => {
+  const g = new Group();
+  g.name = "assembly-platform";
+
+  // Heavy lower foundation slab
+  const lowerBase = new Mesh(new BoxGeometry(3.25, 0.24, 2.35), dark);
+  lowerBase.position.set(0, FLOOR_Y - 0.34, -0.05);
+  lowerBase.renderOrder = 20;
+  g.add(lowerBase);
+
+  // Main beveled industrial square platform housing
+  const mainDeck = new Mesh(new BoxGeometry(2.96, 0.28, 2.12), steel);
+  mainDeck.position.set(0, FLOOR_Y - 0.12, -0.05);
+  mainDeck.renderOrder = 21;
+  g.add(mainDeck);
+
+  // Recessed central grating bed right under the avatar
+  const recessDeck = new Mesh(new BoxGeometry(2.18, 0.05, 1.56), dark);
+  recessDeck.position.set(0, FLOOR_Y + 0.025, -0.04);
+  recessDeck.renderOrder = 22;
+  g.add(recessDeck);
+
+  // Raised chamfered side trim rails framing the recessed deck
+  for (const s of [-1, 1]) {
+    const sideRail = new Mesh(new BoxGeometry(0.24, 0.09, 1.88), joint);
+    sideRail.position.set(s * 1.24, FLOOR_Y + 0.04, -0.05);
+    sideRail.renderOrder = 23;
+    g.add(sideRail);
+  }
+
+  // Subtle glowing circular assembly pad projection directly under the avatar
+  const glowPlaneGeo = new PlaneGeometry(1.75, 1.75);
+  glowPlaneGeo.rotateX(-Math.PI / 2);
+  const padMat = glowMat(0xffffff, 0.85);
+  padMat.map = getPadGlowTexture();
+  const padGlow = new Mesh(glowPlaneGeo, padMat);
+  padGlow.position.set(0, FLOOR_Y + 0.06, 0);
+  padGlow.renderOrder = 24;
+  g.add(padGlow);
+
+  // Live animated front telemetry strip (segmented cyan equalizer + colored LEDs)
+  const fw = 512;
+  const fh = 64;
+  const { canvas, ctx } = newCanvas(fw, fh);
+  const frontTex = makeTexture(canvas);
+  if (ctx) {
+    drawPlatformFrontPanel(ctx, fw, fh, 0, 0);
+    frontTex.needsUpdate = true;
+    hudPanels.push({ ctx, tex: frontTex, w: fw, h: fh, draw: drawPlatformFrontPanel });
+  }
+
+  const frontScreenMat = trackFade(new MeshBasicMaterial({ map: frontTex, transparent: true }), 0.98);
+  const frontScreen = new Mesh(new PlaneGeometry(2.42, 0.24), frontScreenMat);
+  frontScreen.position.set(0, FLOOR_Y - 0.14, 1.025);
+  frontScreen.renderOrder = 26;
+  g.add(frontScreen);
+
+  // Heavy colored power cables plugging into front platform sockets and curving down to floor!
+  const plugSpecs: { x: number; mat: ShaderMaterial; dx: number }[] = [
+    { x: 0.62, mat: rust, dx: 0.32 },
+    { x: 0.78, mat: dark, dx: 0.48 },
+    { x: 0.94, mat: steel, dx: 0.65 },
+    { x: -0.78, mat: dark, dx: -0.45 },
+  ];
+  for (const ps of plugSpecs) {
+    const c = new CatmullRomCurve3([
+      new Vector3(ps.x, FLOOR_Y - 0.14, 1.03),
+      new Vector3(ps.x + ps.dx * 0.25, FLOOR_Y - 0.22, 1.24),
+      new Vector3(ps.x + ps.dx * 0.65, FLOOR_Y - 0.42, 1.48),
+      new Vector3(ps.x + ps.dx, FLOOR_Y - 0.45, 1.88),
+    ]);
+    const tube = new Mesh(new TubeGeometry(c, 16, 0.028, 7, false), ps.mat);
+    tube.renderOrder = 24;
+    g.add(tube);
+  }
 
   return g;
 };
 
-/** Heavy industrial sci-fi metallic cryo top cap with glowing LED vents & curved conduit pipes. */
-const createTopCap = (): Group => {
+/** Vertical steel diagnostic backboard directly behind the avatar's torso (matching image!). */
+const createDiagnosticBackboard = (steel: ShaderMaterial, dark: ShaderMaterial, joint: ShaderMaterial): Group => {
   const g = new Group();
-  g.name = "cryo-top-cap";
+  g.name = "diagnostic-backboard";
 
-  const titanium = createCryoMetalMaterial("titanium");
-  const gunmetal = createCryoMetalMaterial("gunmetal");
-  const chrome = createCryoMetalMaterial("chrome");
+  const boardZ = -0.82;
+  const boardY = 2.08;
 
-  // Lower beveled clamping ring
-  const flangeY = TUBE_TOP + 0.14;
-  const lowerFlange = new Mesh(new CylinderGeometry(1.36, 1.48, 0.28, 72), gunmetal);
-  lowerFlange.position.y = flangeY;
-  lowerFlange.renderOrder = 26;
-  g.add(lowerFlange);
+  // Heavy industrial steel backing chassis
+  const frame = new Mesh(new BoxGeometry(1.98, 1.62, 0.16), steel);
+  frame.position.set(0, boardY, boardZ);
+  frame.renderOrder = 21;
+  g.add(frame);
 
-  // Brushed titanium mechanical collar band
-  const midBand = new Mesh(new CylinderGeometry(1.42, 1.44, 0.16, 72), titanium);
-  midBand.position.y = flangeY + 0.22;
-  midBand.renderOrder = 26;
-  g.add(midBand);
+  // Corner mounting brackets
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      const cap = new Mesh(new BoxGeometry(0.18, 0.18, 0.20), joint);
+      cap.position.set(sx * 0.94, boardY + sy * 0.76, boardZ);
+      cap.renderOrder = 22;
+      g.add(cap);
+    }
+  }
 
-  // Glowing segmented cyan status ring vents around the upper housing
-  g.add(torusRing(1.43, 0.022, flangeY + 0.08, glowMat(CRYO_CYAN, 0.95), 27));
-  g.add(torusRing(1.38, 0.018, flangeY + 0.31, glowMat(ICE_WHITE, 0.9), 27));
+  // Live animated diagnostic backboard display with left & right colored LED columns
+  const bw = 320;
+  const bh = 256;
+  const { canvas, ctx } = newCanvas(bw, bh);
+  const boardTex = makeTexture(canvas);
+  if (ctx) {
+    drawBackboardHud(ctx, bw, bh, 0, 0);
+    boardTex.needsUpdate = true;
+    hudPanels.push({ ctx, tex: boardTex, w: bw, h: bh, draw: drawBackboardHud });
+  }
 
-  // Upper heavy cryo manifold drum
-  const upperDrum = new Mesh(new CylinderGeometry(1.22, 1.32, 0.56, 64), gunmetal);
-  upperDrum.position.y = flangeY + 0.56;
-  upperDrum.renderOrder = 26;
+  const boardMat = trackFade(new MeshBasicMaterial({ map: boardTex, transparent: true }), 0.96);
+  const boardFace = new Mesh(new PlaneGeometry(1.80, 1.44), boardMat);
+  boardFace.position.set(0, boardY, boardZ + 0.088);
+  boardFace.renderOrder = 23;
+  g.add(boardFace);
+
+  // Twin curved steel structural support pipes rising from the rear platform deck into the backboard
+  for (const s of [-1, 1]) {
+    const sup = new CatmullRomCurve3([
+      new Vector3(s * 0.92, FLOOR_Y, -0.78),
+      new Vector3(s * 0.92, FLOOR_Y + 0.85, -0.84),
+      new Vector3(s * 0.76, FLOOR_Y + 1.45, -0.84),
+      new Vector3(s * 0.62, boardY - 0.65, -0.84),
+    ]);
+    const pipe = new Mesh(new TubeGeometry(sup, 16, 0.068, 10, false), dark);
+    pipe.renderOrder = 21;
+    g.add(pipe);
+  }
+
+  return g;
+};
+
+/** Massive overhead cylindrical mechanical gantry hub + 5 vertical umbilical cables! */
+const createOverheadGantryHub = (steel: ShaderMaterial, dark: ShaderMaterial, joint: ShaderMaterial): Group => {
+  const g = new Group();
+  g.name = "overhead-gantry-hub";
+
+  // Bottom beveled circular hub rim
+  const lowerLip = new Mesh(new CylinderGeometry(1.06, 0.94, 0.24, 36), joint);
+  lowerLip.position.y = HUB_Y;
+  lowerLip.renderOrder = 24;
+  g.add(lowerLip);
+
+  // Mid ribbed heavy cylindrical drum
+  const midDrum = new Mesh(new CylinderGeometry(1.14, 1.08, 0.56, 36), steel);
+  midDrum.position.y = HUB_Y + 0.38;
+  midDrum.renderOrder = 24;
+  g.add(midDrum);
+
+  // Upper massive ceiling column
+  const upperDrum = new Mesh(new CylinderGeometry(1.02, 1.08, 1.35, 36), dark);
+  upperDrum.position.y = HUB_Y + 1.32;
+  upperDrum.renderOrder = 24;
   g.add(upperDrum);
 
-  const crownRim = new Mesh(new CylinderGeometry(1.26, 1.26, 0.10, 64), chrome);
-  crownRim.position.y = flangeY + 0.84;
-  crownRim.renderOrder = 26;
-  g.add(crownRim);
+  // Small iconic warm glowing amber indicator slit on the front of the overhead hub
+  const amberSlit = new Mesh(new BoxGeometry(0.24, 0.048, 0.05), glowMat(AMBER_GLOW, 0.98));
+  amberSlit.position.set(0, HUB_Y + 0.42, 1.14);
+  amberSlit.renderOrder = 27;
+  g.add(amberSlit);
 
-  // Symmetrical curved heavy metallic cryo-conduit pipes sweeping out from left & right sides!
-  for (const s of [-1, 1]) {
-    const curve = new CatmullRomCurve3([
-      new Vector3(s * 1.18, flangeY + 0.08, 0.0),
-      new Vector3(s * 1.62, flangeY + 0.12, 0.02),
-      new Vector3(s * 1.78, flangeY + 0.42, 0.0),
-      new Vector3(s * 1.66, flangeY + 0.82, -0.04),
-      new Vector3(s * 1.24, flangeY + 0.94, -0.06),
-    ]);
-    const pipe = new Mesh(new TubeGeometry(curve, 28, 0.068, 12, false), chrome);
-    pipe.renderOrder = 25;
-    g.add(pipe);
-
-    // Glowing cyan valve ring on each pipe elbow
-    const valve = new Mesh(new TorusGeometry(0.082, 0.018, 8, 24), glowMat(CRYO_CYAN, 0.95));
-    valve.position.set(s * 1.75, flangeY + 0.40, 0.0);
-    valve.rotation.x = Math.PI / 2;
-    valve.renderOrder = 27;
-    g.add(valve);
-  }
-
-  // Dark recessed inner ceiling disc above the glowing white-cyan top LED halo
-  const recessGeo = new CircleGeometry(TUBE_R * 0.97, 64);
+  // Dark underside recess
+  const recessGeo = new CircleGeometry(0.88, 32);
   recessGeo.rotateX(Math.PI / 2);
-  const recess = new Mesh(recessGeo, gunmetal);
-  recess.position.y = HALO_Y + 0.06;
-  recess.renderOrder = 24;
+  const recess = new Mesh(recessGeo, dark);
+  recess.position.y = HUB_Y - 0.11;
+  recess.renderOrder = 23;
   g.add(recess);
 
-  // Subtle glowing radial light disc inside the ceiling halo
-  const ceilingGlow = flatRing(0.12, TUBE_R * 0.90, HALO_Y + 0.03, CRYO_CYAN, 0.22, 25);
-  g.add(ceilingGlow);
-
-  return g;
-};
-
-/** Sleek brushed titanium-white tiered cryo pedestal with live curved diagnostic console screen! */
-const createBase = (): Group => {
-  const g = new Group();
-  g.name = "cryo-base-pedestal";
-
-  const titanium = createCryoMetalMaterial("titanium");
-  const gunmetal = createCryoMetalMaterial("gunmetal");
-  const chrome = createCryoMetalMaterial("chrome");
-
-  // Bottom wide metallic floor foundation
-  const tier1 = new Mesh(new CylinderGeometry(1.92, 2.04, 0.16, 84), titanium);
-  tier1.position.y = FLOOR_Y - 0.82;
-  tier1.renderOrder = 20;
-  g.add(tier1);
-  g.add(torusRing(1.96, 0.022, FLOOR_Y - 0.74, glowMat(CRYO_CYAN, 0.85), 26));
-
-  // Recessed dark mechanical skirt
-  const skirt = new Mesh(new CylinderGeometry(1.80, 1.88, 0.14, 72), gunmetal);
-  skirt.position.y = FLOOR_Y - 0.67;
-  skirt.renderOrder = 20;
-  g.add(skirt);
-
-  // Main sloped titanium-white console drum (matching the iconic medical cryo base in image!)
-  const consoleDrum = new Mesh(new CylinderGeometry(1.42, 1.74, 0.56, 84), titanium);
-  consoleDrum.position.y = FLOOR_Y - 0.34;
-  consoleDrum.renderOrder = 21;
-  g.add(consoleDrum);
-
-  // Sleek chrome collar trims framing top & bottom of the console housing
-  g.add(torusRing(1.74, 0.026, FLOOR_Y - 0.61, chrome, 25));
-  g.add(torusRing(1.43, 0.028, FLOOR_Y - 0.06, chrome, 25));
-  g.add(torusRing(1.46, 0.016, FLOOR_Y - 0.04, glowMat(CRYO_CYAN, 0.92), 26));
-
-  // Upper dark emitter bed right below the glass floor
-  const emitterBed = new Mesh(new CylinderGeometry(1.26, 1.36, 0.08, 72), gunmetal);
-  emitterBed.position.y = FLOOR_Y - 0.02;
-  emitterBed.renderOrder = 22;
-  g.add(emitterBed);
-
-  // Luminous radial underwater cryo-emitter pool right beneath the avatar
-  const coreGeo = new PlaneGeometry(2.42, 2.42);
-  coreGeo.rotateX(-Math.PI / 2);
-  const coreMat = glowMat(0xffffff, 0.95);
-  coreMat.map = getFloorPoolTexture();
-  const core = new Mesh(coreGeo, coreMat);
-  core.position.y = FLOOR_Y + 0.025;
-  core.renderOrder = 26;
-  g.add(core);
-  rotatingMeshes.push({ mesh: core, speed: 0.15 });
-
-  // Outer floor light reflection halo ring around the base
-  g.add(flatRing(1.94, 2.45, FLOOR_Y - 0.89, CRYO_CYAN, 0.16, 19));
-
-  // --- LIVE CURVED FRONT DIAGNOSTIC CONSOLE SCREEN (ECG + Anatomical Scan + Live %) ---
-  const screenW = 512;
-  const screenH = 256;
-  const { canvas, ctx } = newCanvas(screenW, screenH);
-  const screenTex = makeTexture(canvas);
-  if (ctx) {
-    drawPedestalConsoleHud(ctx, screenW, screenH, 0, 0);
-    screenTex.needsUpdate = true;
-    hudPanels.push({ ctx, tex: screenTex, w: screenW, h: screenH, draw: drawPedestalConsoleHud });
-  }
-
-  // Dark recessed console bezel curving along the front arc of the sloped pedestal
-  const arcLen = 0.78;
-  const bezelGeo = new CylinderGeometry(1.49, 1.76, 0.47, 32, 1, true, -arcLen * 0.5, arcLen);
-  const bezel = new Mesh(bezelGeo, gunmetal);
-  bezel.position.y = FLOOR_Y - 0.34;
-  bezel.renderOrder = 23;
-  g.add(bezel);
-
-  // Glowing live diagnostic glass screen nested snugly inside the bezel
-  const screenArc = 0.68;
-  const screenGeo = new CylinderGeometry(1.515, 1.78, 0.41, 32, 1, true, -screenArc * 0.5, screenArc);
-  const screenMat = trackFade(
-    new MeshBasicMaterial({
-      map: screenTex,
-      transparent: true,
-      side: DoubleSide,
-    }),
-    0.98,
-  );
-  const screenMesh = new Mesh(screenGeo, screenMat);
-  screenMesh.position.y = FLOOR_Y - 0.34;
-  screenMesh.renderOrder = 27;
-  g.add(screenMesh);
-
-  // Flanking glowing cyan indicator button strips on left & right of the console screen
-  for (const s of [-1, 1]) {
-    for (let k = 0; k < 3; k++) {
-      const ang = s * (0.46 + k * 0.11);
-      const r = 1.62;
-      const led = new Mesh(new PlaneGeometry(0.11, 0.055), glowMat(k === 0 ? ICE_WHITE : CRYO_CYAN, 0.92));
-      led.position.set(Math.sin(ang) * r, FLOOR_Y - 0.30, Math.cos(ang) * r);
-      led.rotation.y = ang;
-      led.rotation.x = -0.42;
-      led.renderOrder = 27;
-      g.add(led);
-    }
-  }
-
-  return g;
-};
-
-/** Subtle flanking holographic biometric displays framing the upper left & right of the cryo pod. */
-const createFlankingMonitors = (): Group => {
-  const g = new Group();
-  g.name = "cryo-side-monitors";
-
-  const configs: { x: number; y: number; z: number; rotY: number; variant: "body" | "radar" }[] = [
-    { x: -2.42, y: 3.35, z: -0.95, rotY: 0.38, variant: "body" },
-    { x: 2.42, y: 3.35, z: -0.95, rotY: -0.38, variant: "radar" },
-  ];
-
-  for (const cfg of configs) {
-    const w = 320;
-    const h = 220;
-    const { canvas, ctx } = newCanvas(w, h);
-    const tex = makeTexture(canvas);
-    if (ctx) {
-      const drawFn = (c: CanvasRenderingContext2D, cw: number, ch: number, t: number, p: number) =>
-        drawSideMonitorHud(c, cw, ch, t, p, cfg.variant);
-      drawFn(ctx, w, h, 0, 0);
-      tex.needsUpdate = true;
-      hudPanels.push({ ctx, tex, w, h, draw: drawFn });
-    }
-
-    const mat = trackFade(
-      new MeshBasicMaterial({
-        map: tex,
-        transparent: true,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        side: DoubleSide,
-      }),
-      0.52,
-    );
-
-    const panel = new Mesh(new PlaneGeometry(1.45, 1.0), mat);
-    panel.position.set(cfg.x, cfg.y, cfg.z);
-    panel.rotation.y = cfg.rotY;
-    panel.renderOrder = 20;
-    g.add(panel);
-  }
-
-  return g;
-};
-
-/** Subtle cryo-scan light ring travelling smoothly up the inside of the glass cylinder. */
-const createScanElements = (): Group => {
-  const g = new Group();
-  g.name = "scan-elements";
-
-  scanMat = new MeshBasicMaterial({
-    color: ICE_WHITE,
-    transparent: true,
-    blending: AdditiveBlending,
-    depthWrite: false,
+  // 5 heavy dark vertical umbilical cables dropping cleanly from overhead hub behind the avatar!
+  const cableOffsets = [-0.46, -0.24, 0.0, 0.24, 0.46];
+  cableOffsets.forEach((cx, idx) => {
+    const cz = -0.58 - (idx % 2) * 0.10;
+    const curve = new CatmullRomCurve3([
+      new Vector3(cx * 0.85, HUB_Y - 0.08, cz),
+      new Vector3(cx, HUB_Y - 0.85, cz - 0.04),
+      new Vector3(cx * 0.92, 2.55, cz - 0.08),
+      new Vector3(cx * 0.72, 1.95, -0.74),
+    ]);
+    const cable = new Mesh(new TubeGeometry(curve, 18, 0.032, 8, false), dark);
+    cable.renderOrder = 22;
+    g.add(cable);
   });
-  scanRing = new Mesh(new TorusGeometry(TUBE_R * 0.94, 0.010, 8, 128), scanMat);
-  scanRing.rotation.x = Math.PI / 2;
-  scanRing.renderOrder = 27;
-  g.add(scanRing);
 
   return g;
 };
 
-/** Subtle icy atmospheric dust motes outside the cryo pod. */
-const createAmbientMotes = (): Points => {
-  const count = 90;
-  const pos = new Float32Array(count * 3);
-  const col = new Float32Array(count * 3);
-  const palette = [new Color(0x88eeff), new Color(0x3bc8ff), new Color(0xe8fbff)];
+/** Helper to build a crisp circular mechanical robotic joint housing. */
+const createPivotJoint = (radius: number, width: number, jointMat: ShaderMaterial, darkMat: ShaderMaterial): Group => {
+  const j = new Group();
+  const drum = new Mesh(new CylinderGeometry(radius, radius, width, 20), jointMat);
+  drum.rotation.x = Math.PI / 2;
+  drum.renderOrder = 25;
+  j.add(drum);
 
-  for (let i = 0; i < count; i++) {
-    const a = rnd(i * 1.1) * Math.PI * 2;
-    const r = 1.65 + rnd(i * 2.2) * 2.8;
-    pos[i * 3] = Math.cos(a) * r;
-    pos[i * 3 + 1] = FLOOR_Y + rnd(i * 3.3) * 5.0;
-    pos[i * 3 + 2] = Math.sin(a) * r - 0.5;
-    const c = palette[Math.floor(rnd(i * 4.4) * palette.length)]!;
-    col[i * 3] = c.r;
-    col[i * 3 + 1] = c.g;
-    col[i * 3 + 2] = c.b;
+  const cap = new Mesh(new CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.04, 16), darkMat);
+  cap.rotation.x = Math.PI / 2;
+  cap.renderOrder = 26;
+  j.add(cap);
+
+  return j;
+};
+
+/**
+ * Builds the 2 UPPER OVERHEAD HYDRAULIC PROBE ARMS descending from vertical steel gantry columns
+ * on the left & right and aiming precision probe tips toward the avatar's shoulders!
+ */
+const createUpperRoboticArms = (steel: ShaderMaterial, dark: ShaderMaterial, joint: ShaderMaterial): Group => {
+  const g = new Group();
+  g.name = "upper-robotic-arms";
+
+  const tipGlowMat = glowMat(CYAN_GLOW, 0.95);
+  const tipCoreMat = glowMat(ICE_WHITE, 1.0);
+
+  for (const s of [-1, 1]) {
+    // Heavy vertical overhead gantry column descending from ceiling
+    const colX = s * 1.96;
+    const column = new Mesh(new CylinderGeometry(0.18, 0.21, 3.0, 16), steel);
+    column.position.set(colX, 4.95, -0.18);
+    column.renderOrder = 24;
+    g.add(column);
+
+    const collar = new Mesh(new BoxGeometry(0.46, 0.56, 0.44), dark);
+    collar.position.set(colX, 3.95, -0.18);
+    collar.renderOrder = 24;
+    g.add(collar);
+
+    // Upper shoulder pivot housing at bottom of gantry column
+    const shoulder = new Group();
+    shoulder.position.set(colX, 3.22, -0.14);
+    shoulder.add(createPivotJoint(0.20, 0.34, joint, dark));
+
+    // Upper angled hydraulic boom reaching inward-upward then curving toward elbow
+    const boomLen = 1.05;
+    const boomAngle = s * (Math.PI * 0.62); // angles inward toward avatar
+    const boomGroup = new Group();
+    boomGroup.rotation.z = boomAngle;
+
+    const boomMain = new Mesh(new BoxGeometry(0.16, boomLen, 0.18), steel);
+    boomMain.position.y = boomLen * 0.5;
+    boomMain.renderOrder = 24;
+    boomGroup.add(boomMain);
+
+    // Parallel chrome hydraulic piston rod
+    const piston = new Mesh(new CylinderGeometry(0.036, 0.036, boomLen * 0.85, 10), joint);
+    piston.position.set(-s * 0.11, boomLen * 0.48, 0.04);
+    piston.renderOrder = 25;
+    boomGroup.add(piston);
+
+    // Elbow pivot at tip of upper boom
+    const elbow = new Group();
+    elbow.position.set(0, boomLen, 0);
+    elbow.add(createPivotJoint(0.15, 0.28, joint, dark));
+
+    // Forearm precision laser/probe assembly angling down toward the avatar's shoulder
+    const forearm = new Group();
+    const forearmBaseAngle = s * 0.92;
+    forearm.rotation.z = forearmBaseAngle;
+
+    const forearmShaft = new Mesh(new CylinderGeometry(0.065, 0.10, 0.72, 12), steel);
+    forearmShaft.position.y = 0.36;
+    forearmShaft.renderOrder = 25;
+    forearm.add(forearmShaft);
+
+    // Tapered probe nozzle tip
+    const nozzle = new Mesh(new CylinderGeometry(0.018, 0.052, 0.26, 10), dark);
+    nozzle.position.y = 0.84;
+    nozzle.renderOrder = 25;
+    forearm.add(nozzle);
+
+    // Tiny pulsing cyan emitter core at the precision tip
+    const tipCore = new Mesh(new SphereGeometry(0.032, 10, 8), tipCoreMat);
+    tipCore.position.y = 0.98;
+    tipCore.renderOrder = 27;
+    forearm.add(tipCore);
+
+    const tipHalo = new Mesh(new SphereGeometry(0.075, 10, 8), tipGlowMat);
+    tipHalo.position.y = 0.98;
+    tipHalo.renderOrder = 26;
+    forearm.add(tipHalo);
+
+    elbow.add(forearm);
+    boomGroup.add(elbow);
+    shoulder.add(boomGroup);
+    g.add(shoulder);
+
+    // Register subtle smooth mechanical micro-articulation
+    animatedJoints.push({
+      group: boomGroup,
+      axis: "z",
+      baseAngle: boomAngle,
+      amp: 0.045,
+      speed: 0.9,
+      phase: s > 0 ? 0.0 : 1.7,
+    });
+    animatedJoints.push({
+      group: forearm,
+      axis: "z",
+      baseAngle: forearmBaseAngle,
+      amp: 0.065,
+      speed: 1.25,
+      phase: s > 0 ? 0.8 : 2.6,
+    });
+
+    // Flex power cable looping cleanly from gantry column down to elbow
+    const cableCurve = new CatmullRomCurve3([
+      new Vector3(colX + s * 0.12, 3.85, -0.05),
+      new Vector3(colX + s * 0.34, 3.25, 0.08),
+      new Vector3(colX - s * 0.10, 2.75, 0.06),
+      new Vector3(colX - s * 0.52, 3.10, -0.06),
+    ]);
+    const flexCable = new Mesh(new TubeGeometry(cableCurve, 18, 0.024, 7, false), dark);
+    flexCable.renderOrder = 23;
+    g.add(flexCable);
   }
 
-  const geo = new BufferGeometry();
-  geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
-  geo.setAttribute("color", new Float32BufferAttribute(col, 3));
+  return g;
+};
 
-  const mat = trackFade(
-    new PointsMaterial({
-      size: 0.055,
-      map: getDotTexture(),
-      vertexColors: true,
-      transparent: true,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
-    }),
-    0.55,
-  );
+/**
+ * Builds the 2 LOWER HEAVY FLOOR-MOUNTED ROBOTIC GRIPPER ARMS bolted onto swivel turrets
+ * on left & right of the platform, with hydraulic hoses and dual-prong mechanical claws!
+ */
+const createLowerRoboticArms = (
+  steel: ShaderMaterial,
+  dark: ShaderMaterial,
+  joint: ShaderMaterial,
+  rust: ShaderMaterial,
+): Group => {
+  const g = new Group();
+  g.name = "lower-robotic-arms";
 
-  const p = new Points(geo, mat);
-  p.renderOrder = 19;
-  p.name = "cryo-ambient-motes";
-  return p;
+  for (const s of [-1, 1]) {
+    const baseX = s * 1.88;
+    const baseZ = 0.12;
+
+    // Heavy cylindrical floor turret base
+    const turretFoot = new Mesh(new CylinderGeometry(0.42, 0.48, 0.24, 24), dark);
+    turretFoot.position.set(baseX, FLOOR_Y - 0.16, baseZ);
+    turretFoot.renderOrder = 22;
+    g.add(turretFoot);
+
+    const turretNeck = new Mesh(new CylinderGeometry(0.32, 0.38, 0.36, 20), steel);
+    turretNeck.position.set(baseX, FLOOR_Y + 0.14, baseZ);
+    turretNeck.renderOrder = 23;
+    g.add(turretNeck);
+
+    // Lower swivel shoulder pivot
+    const shoulder = new Group();
+    shoulder.position.set(baseX, FLOOR_Y + 0.46, baseZ);
+    shoulder.add(createPivotJoint(0.24, 0.38, joint, dark));
+
+    // Heavy lower boom angling up & outward slightly to dramatic mechanical elbow
+    const lowerLen = 1.48;
+    const lowerBaseAngle = -s * 0.30;
+    const lowerBoom = new Group();
+    lowerBoom.rotation.z = lowerBaseAngle;
+
+    const beamA = new Mesh(new BoxGeometry(0.24, lowerLen, 0.26), steel);
+    beamA.position.y = lowerLen * 0.5;
+    beamA.renderOrder = 24;
+    lowerBoom.add(beamA);
+
+    // Recessed dark mechanical armor plate & chrome hydraulic piston along lower boom
+    const plate = new Mesh(new BoxGeometry(0.14, lowerLen * 0.72, 0.30), dark);
+    plate.position.set(s * 0.04, lowerLen * 0.5, 0);
+    plate.renderOrder = 25;
+    lowerBoom.add(plate);
+
+    const piston = new Mesh(new CylinderGeometry(0.044, 0.044, lowerLen * 0.78, 10), joint);
+    piston.position.set(-s * 0.17, lowerLen * 0.46, 0.04);
+    piston.renderOrder = 25;
+    lowerBoom.add(piston);
+
+    // Red-rust curved hydraulic hose hugging the outer edge of the lower boom (matching image!)
+    const hoseCurve = new CatmullRomCurve3([
+      new Vector3(s * 0.12, 0.12, 0.10),
+      new Vector3(s * 0.28, lowerLen * 0.45, 0.14),
+      new Vector3(s * 0.22, lowerLen * 0.85, 0.10),
+      new Vector3(s * 0.08, lowerLen, 0.04),
+    ]);
+    const hose = new Mesh(new TubeGeometry(hoseCurve, 14, 0.026, 7, false), rust);
+    hose.renderOrder = 25;
+    lowerBoom.add(hose);
+
+    // Heavy mechanical elbow pivot
+    const elbow = new Group();
+    elbow.position.set(0, lowerLen, 0);
+    elbow.add(createPivotJoint(0.20, 0.34, joint, dark));
+
+    // Upper forearm boom angling sharply inward toward avatar's forearm
+    const upperLen = 1.05;
+    const upperBaseAngle = s * 1.48;
+    const upperBoom = new Group();
+    upperBoom.rotation.z = upperBaseAngle;
+
+    const forearmMesh = new Mesh(new BoxGeometry(0.18, upperLen, 0.20), steel);
+    forearmMesh.position.y = upperLen * 0.5;
+    forearmMesh.renderOrder = 24;
+    upperBoom.add(forearmMesh);
+
+    const wrist = new Group();
+    wrist.position.set(0, upperLen, 0);
+    wrist.add(createPivotJoint(0.11, 0.20, joint, dark));
+
+    // Articulated dual-prong mechanical gripper claws!
+    for (const ps of [-1, 1]) {
+      const claw = new Group();
+      claw.position.set(ps * 0.06, 0.08, 0);
+      const baseAngle = -ps * 0.26;
+      claw.rotation.z = baseAngle;
+
+      const prong1 = new Mesh(new BoxGeometry(0.045, 0.22, 0.06), joint);
+      prong1.position.y = 0.11;
+      prong1.renderOrder = 25;
+      claw.add(prong1);
+
+      const prongTip = new Mesh(new BoxGeometry(0.035, 0.16, 0.05), dark);
+      prongTip.position.set(-ps * 0.04, 0.25, 0);
+      prongTip.rotation.z = ps * 0.45;
+      prongTip.renderOrder = 25;
+      claw.add(prongTip);
+
+      wrist.add(claw);
+      animatedJoints.push({
+        group: claw,
+        axis: "z",
+        baseAngle,
+        amp: ps * 0.08,
+        speed: 1.4,
+        phase: s > 0 ? 0.5 : 2.1,
+      });
+    }
+
+    upperBoom.add(wrist);
+    elbow.add(upperBoom);
+    lowerBoom.add(elbow);
+    shoulder.add(lowerBoom);
+    g.add(shoulder);
+
+    // Register smooth subtle robotic arm breathing / micro-calibration
+    animatedJoints.push({
+      group: lowerBoom,
+      axis: "z",
+      baseAngle: lowerBaseAngle,
+      amp: 0.032,
+      speed: 0.72,
+      phase: s > 0 ? 0.3 : 2.4,
+    });
+    animatedJoints.push({
+      group: upperBoom,
+      axis: "z",
+      baseAngle: upperBaseAngle,
+      amp: 0.052,
+      speed: 1.05,
+      phase: s > 0 ? 1.1 : 3.2,
+    });
+  }
+
+  return g;
 };
 
 // ---------------------------------------------------------------------------
@@ -1133,23 +825,26 @@ const init = (parentGroup: Group) => {
 
   fadeMaterials = [];
   shaderMats = [];
-  rotatingMeshes = [];
+  ownedTextures = [];
   hudPanels = [];
-  lastPanelDraw = -1;
+  animatedJoints = [];
+  lastHudDraw = -1;
 
   rootGroup = new Group();
-  rootGroup.name = "cryo-hologram-chamber";
+  rootGroup.name = "cybernetic-assembly-stand";
   rootGroup.scale.setScalar(CHAMBER_SCALE);
   rootGroup.position.set(0, CENTER_Y * (1 - CHAMBER_SCALE), 0);
 
-  ambientMotes = createAmbientMotes();
-  rootGroup.add(ambientMotes);
-  rootGroup.add(createBase());
-  rootGroup.add(createGlassTube());
-  rootGroup.add(createCryoBubbles());
-  rootGroup.add(createTopCap());
-  rootGroup.add(createFlankingMonitors());
-  rootGroup.add(createScanElements());
+  const steel = createRigMetalMaterial("steel");
+  const dark = createRigMetalMaterial("dark");
+  const joint = createRigMetalMaterial("joint");
+  const rust = createRigMetalMaterial("rust");
+
+  rootGroup.add(createAssemblyPlatform(steel, dark, joint, rust));
+  rootGroup.add(createDiagnosticBackboard(steel, dark, joint));
+  rootGroup.add(createOverheadGantryHub(steel, dark, joint));
+  rootGroup.add(createUpperRoboticArms(steel, dark, joint));
+  rootGroup.add(createLowerRoboticArms(steel, dark, joint, rust));
 
   parentGroup.add(rootGroup);
   gsap.ticker.add(tick);
@@ -1164,16 +859,10 @@ const tick = () => {
 
   const time = gsap.ticker.time;
   const progress = aboutProgress.value;
-  const opacity = Math.min(1, sceneWeightsInOut.about.in * (0.68 + 0.32 * progress));
-
-  for (const r of rotatingMeshes) {
-    r.mesh.rotation.y = time * r.speed;
-  }
+  const opacity = Math.min(1, sceneWeightsInOut.about.in * (0.72 + 0.28 * progress));
 
   for (const mat of fadeMaterials) {
-    const ph = mat.userData.pulsePhase as number | undefined;
-    const pulse = ph !== undefined ? 0.75 + 0.25 * Math.sin(time * 2.4 + ph) : 1;
-    mat.opacity = (mat.userData.baseOpacity as number) * opacity * pulse;
+    mat.opacity = (mat.userData.baseOpacity as number) * opacity;
   }
 
   for (const m of shaderMats) {
@@ -1181,21 +870,14 @@ const tick = () => {
     if (m.uniforms.uOpacity) m.uniforms.uOpacity.value = opacity;
   }
 
-  // Smooth scanning ring travelling up the cryo cylinder
-  if (scanRing && scanMat) {
-    const ph = (time * 0.16) % 1;
-    scanRing.position.y = FLOOR_Y + 0.14 + ph * (HALO_Y - FLOOR_Y - 0.24);
-    scanMat.opacity = 0.65 * opacity * Math.sin(Math.PI * ph);
+  // Smooth live robotic micro-articulation on all 4 arms and gripper claws
+  for (const j of animatedJoints) {
+    j.group.rotation[j.axis] = j.baseAngle + Math.sin(time * j.speed + j.phase) * j.amp;
   }
 
-  if (ambientMotes) {
-    ambientMotes.rotation.y = time * 0.018;
-    ambientMotes.position.y = Math.sin(time * 0.35) * 0.06;
-  }
-
-  // Redraw animated medical console & flanking biometric HUDs at ~15fps
-  if (time - lastPanelDraw >= 1 / 15) {
-    lastPanelDraw = time;
+  // Redraw platform equalizer bar & backboard diagnostic LEDs at ~12fps
+  if (time - lastHudDraw >= 1 / 12) {
+    lastHudDraw = time;
     for (const p of hudPanels) {
       p.draw(p.ctx, p.w, p.h, time, progress);
       p.tex.needsUpdate = true;
@@ -1213,7 +895,6 @@ const destroy = () => {
 
   fadeMaterials.forEach((m) => m.dispose());
   shaderMats.forEach((m) => m.dispose());
-  scanMat?.dispose();
   ownedTextures.forEach((t) => t.dispose());
 
   rootGroup?.removeFromParent();
@@ -1221,16 +902,11 @@ const destroy = () => {
 
   fadeMaterials = [];
   shaderMats = [];
-  rotatingMeshes = [];
   ownedTextures = [];
   hudPanels = [];
-  ambientMotes = null;
-  scanRing = null;
-  scanMat = null;
-  floorPoolTex = null;
-  bubbleTex = null;
-  dotTex = null;
-  lastPanelDraw = -1;
+  animatedJoints = [];
+  padGlowTex = null;
+  lastHudDraw = -1;
   rootGroup = null;
 };
 

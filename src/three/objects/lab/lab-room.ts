@@ -4,6 +4,7 @@ import {
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   DoubleSide,
@@ -13,6 +14,9 @@ import {
   MeshBasicMaterial,
   PlaneGeometry,
   ShaderMaterial,
+  Shape,
+  ShapeGeometry,
+  SphereGeometry,
   TubeGeometry,
   Vector3,
 } from "three";
@@ -28,14 +32,21 @@ let roomGroup: Group | null = null;
 let shaderMats: ShaderMaterial[] = [];
 let basicMats: MeshBasicMaterial[] = [];
 let ownedTextures: CanvasTexture[] = [];
-let serverRackTex: CanvasTexture | null = null;
-let serverRackCtx: CanvasRenderingContext2D | null = null;
+let submarineGroup: Group | null = null;
+let fishList: { mesh: Mesh; baseX: number; baseY: number; speed: number; range: number; dir: number }[] = [];
 let lastHudDraw = -1;
 
+type MonitorHud = {
+  ctx: CanvasRenderingContext2D;
+  tex: CanvasTexture;
+  w: number;
+  h: number;
+  variant: "wave" | "bars" | "data";
+};
+let monitorHuds: MonitorHud[] = [];
+
 const FLOOR_Y = -0.52;
-const CEIL_Y = 7.6;
-const BACK_Z = -5.4;
-const SIDE_X = 7.4;
+const BACK_Z = -5.2;
 
 const newCanvas = (w: number, h: number) => {
   const canvas = document.createElement("canvas");
@@ -52,13 +63,13 @@ const makeTexture = (canvas: HTMLCanvasElement): CanvasTexture => {
 };
 
 // ---------------------------------------------------------------------------
-// Self-lit atmospheric sci-fi lab steel shader (catches cyan glow from central pod!)
+// Shaders: Industrial Robotics Bay Steel + Animated Underwater Ocean Panorama
 // ---------------------------------------------------------------------------
-const createLabSteelMaterial = (
+const createBaySteelMaterial = (
   baseHex: string,
   highlightHex: string,
   shadowHex: string,
-  podGlowStrength = 0.45,
+  oceanRimStr = 0.55,
 ): ShaderMaterial => {
   const m = new ShaderMaterial({
     transparent: false,
@@ -66,9 +77,8 @@ const createLabSteelMaterial = (
       uBase: { value: new Color(baseHex) },
       uHighlight: { value: new Color(highlightHex) },
       uShadow: { value: new Color(shadowHex) },
-      uFogColor: { value: new Color("#081420") },
-      uPodGlowStr: { value: podGlowStrength },
-      uPodCenter: { value: new Vector3(0, 2.0, 6.0) },
+      uFogColor: { value: new Color("#091622") },
+      uOceanRimStr: { value: oceanRimStr },
       uTime: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -93,46 +103,40 @@ const createLabSteelMaterial = (
       uniform vec3 uHighlight;
       uniform vec3 uShadow;
       uniform vec3 uFogColor;
-      uniform float uPodGlowStr;
-      uniform vec3 uPodCenter;
+      uniform float uOceanRimStr;
       uniform float uTime;
 
       void main() {
         vec3 N = normalize(vNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
 
-        // Cool overhead lab key light
-        vec3 overheadDir = normalize(vec3(0.0, 0.92, 0.38));
-        float ndlTop = smoothstep(-0.35, 1.0, dot(N, overheadDir));
+        // Cool blue-teal ocean backlight streaming through the rear observatory window!
+        vec3 oceanDir = normalize(vec3(0.0, 0.35, -0.94));
+        vec3 topDir = normalize(vec3(0.2, 0.92, 0.35));
 
-        // Central glowing stasis-pod point light radiating cyan-aqua illumination onto the lab room!
-        vec3 toPod = uPodCenter - vWorldPos;
-        float distPod = length(toPod);
-        vec3 podDir = toPod / max(distPod, 0.001);
-        float atten = 1.0 / (1.0 + 0.075 * distPod * distPod);
-        float ndlPod = clamp(dot(N, podDir) * 0.75 + 0.25, 0.0, 1.0);
+        float ndlTop = smoothstep(-0.35, 1.0, dot(N, topDir));
+        float ndlOcean = clamp(dot(N, -oceanDir) * 0.65 + 0.35, 0.0, 1.0);
+        float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.3);
 
-        // Subtle industrial panel seam grid in world coordinates
-        float seamY = smoothstep(0.95, 0.99, abs(sin(vWorldPos.y * 2.2)));
-        float seamX = smoothstep(0.96, 0.995, abs(sin(vWorldPos.x * 1.4)));
-        float seam = max(seamY, seamX) * 0.16;
+        // Industrial riveted panel grid lines
+        float seamX = smoothstep(0.955, 0.992, abs(sin(vWorldPos.x * 1.6)));
+        float seamY = smoothstep(0.955, 0.992, abs(sin(vWorldPos.y * 1.9)));
+        float seam = max(seamX, seamY) * 0.22;
 
         vec3 col = mix(uShadow, uBase, ndlTop * 0.78);
 
-        // Specular catch from overhead & pod
-        vec3 H = normalize(podDir + V);
-        float spec = pow(clamp(dot(N, H), 0.0, 1.0), 22.0) * atten * 0.55;
+        // Subtle underwater caustic ripple cast onto lab interior steel
+        float caustic = 0.92 + 0.08 * sin(uTime * 1.5 + vWorldPos.x * 1.3 + vWorldPos.y * 0.9);
+        vec3 oceanLight = vec3(0.16, 0.64, 0.88) * (fresnel * uOceanRimStr + ndlOcean * 0.16) * caustic;
 
-        // Luminous aqua-cyan glow cast by the central liquid stasis pod
-        float shimmer = 0.94 + 0.06 * sin(uTime * 1.8 + vWorldPos.y * 1.2);
-        vec3 cyanBounce = vec3(0.16, 0.76, 1.0) * (ndlPod * atten * uPodGlowStr * shimmer);
+        vec3 H = normalize(topDir + V);
+        float spec = pow(clamp(dot(N, H), 0.0, 1.0), 24.0) * 0.28;
 
-        col = col * (1.0 - seam) + cyanBounce + uHighlight * spec;
+        col = col * (1.0 - seam) + oceanLight + uHighlight * spec;
 
-        // Soft atmospheric depth fog blending distant walls into moody dark slate-blue
         float depth = length(vViewPos);
-        float fog = smoothstep(10.0, 23.0, depth);
-        col = mix(col, uFogColor, fog * 0.78);
+        float fog = smoothstep(11.0, 26.0, depth);
+        col = mix(col, uFogColor, fog * 0.62);
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -142,7 +146,80 @@ const createLabSteelMaterial = (
   return m;
 };
 
-const makeEmissive = (hex: number, opacity = 1.0, additive = false): MeshBasicMaterial => {
+/** Deep underwater ocean vista shader with sunlit rippled surface & slanting god-rays! */
+const createOceanPanoramaMaterial = (): ShaderMaterial => {
+  const m = new ShaderMaterial({
+    transparent: false,
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+
+      void main() {
+        vec2 uv = vUv;
+
+        // Deep abyssal teal-blue to sunlit ocean turquoise gradient
+        vec3 abyssal = vec3(0.03, 0.14, 0.25);
+        vec3 midOcean = vec3(0.07, 0.34, 0.54);
+        vec3 upperWater = vec3(0.15, 0.56, 0.78);
+        vec3 surfaceBright = vec3(0.45, 0.84, 0.96);
+
+        vec3 col = mix(abyssal, midOcean, smoothstep(0.0, 0.55, uv.y));
+        col = mix(col, upperWater, smoothstep(0.48, 0.88, uv.y));
+
+        // Rippling bright sunlit ocean surface at the very top of the window
+        float waveSurface = sin(uv.x * 24.0 + uTime * 1.4) * 0.015 + cos(uv.x * 42.0 - uTime * 1.9) * 0.008;
+        float surfaceMask = smoothstep(0.84 + waveSurface, 0.99, uv.y);
+        float causticNet = pow(0.5 + 0.5 * sin(uv.x * 36.0 + uTime * 1.2) * cos(uv.y * 55.0 - uTime * 0.9), 2.0);
+        col = mix(col, surfaceBright, surfaceMask * (0.55 + 0.45 * causticNet));
+
+        // Iconic diagonal slanting underwater sun god-rays streaming down from top!
+        float slant = uv.x * 1.35 + uv.y * 0.52;
+        float ray1 = pow(0.5 + 0.5 * sin(slant * 11.0 + uTime * 0.32), 4.0);
+        float ray2 = pow(0.5 + 0.5 * sin(slant * 19.0 - uTime * 0.22 + 1.8), 5.0);
+        float ray3 = pow(0.5 + 0.5 * sin((uv.x * 1.1 - uv.y * 0.45) * 9.0 + uTime * 0.18), 4.0);
+        float rays = (ray1 * 0.55 + ray2 * 0.35 + ray3 * 0.25) * smoothstep(0.08, 0.92, uv.y);
+        col += vec3(0.24, 0.68, 0.88) * rays * 0.38;
+
+        // Subtle drifting deep-sea plankton / tiny distant bubbles
+        vec2 grid = uv * vec2(26.0, 16.0);
+        grid.y -= uTime * 0.25;
+        vec2 cell = floor(grid);
+        vec2 local = fract(grid) - 0.5;
+        float rnd = hash(cell);
+        if (rnd > 0.78) {
+          float d = length(local - (vec2(hash(cell + 1.3), hash(cell + 2.7)) - 0.5) * 0.5);
+          float dotB = 1.0 - smoothstep(0.03, 0.11, d);
+          col += vec3(0.55, 0.88, 1.0) * dotB * 0.28 * smoothstep(0.1, 0.9, uv.y);
+        }
+
+        // Soft glass edge vignette around window border
+        float edgeX = smoothstep(0.0, 0.08, uv.x) * smoothstep(1.0, 0.92, uv.x);
+        float edgeY = smoothstep(0.0, 0.10, uv.y) * smoothstep(1.0, 0.94, uv.y);
+        col *= 0.72 + 0.28 * (edgeX * edgeY);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  shaderMats.push(m);
+  return m;
+};
+
+const makeBasic = (hex: number, opacity = 1.0, additive = false): MeshBasicMaterial => {
   const m = new MeshBasicMaterial({
     color: hex,
     transparent: opacity < 1 || additive,
@@ -151,339 +228,423 @@ const makeEmissive = (hex: number, opacity = 1.0, additive = false): MeshBasicMa
     depthWrite: !additive,
     side: DoubleSide,
   });
-  m.userData.baseOpacity = opacity;
   basicMats.push(m);
   return m;
 };
 
 // ---------------------------------------------------------------------------
-// Procedural Canvas Textures for Background Server Racks & Lab Workstations
+// Live Animated Side Wall Telemetry Monitors (matching left & right edges!)
 // ---------------------------------------------------------------------------
-const drawServerRackLeds = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => {
-  ctx.fillStyle = "#08121c";
+const drawMonitorCanvas = (
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  variant: "wave" | "bars" | "data",
+) => {
+  ctx.fillStyle = "#061b2e";
   ctx.fillRect(0, 0, w, h);
 
-  // Rack bays
-  const rows = 14;
-  const rowH = h / rows;
-  for (let r = 0; r < rows; r++) {
-    const y = r * rowH + 4;
-    ctx.fillStyle = "#102030";
-    ctx.fillRect(8, y, w - 16, rowH - 8);
+  // Subtle grid
+  ctx.strokeStyle = "rgba(70, 215, 255, 0.16)";
+  ctx.lineWidth = 1;
+  for (let x = 24; x < w; x += 24) {
+    ctx.beginPath();
+    ctx.moveTo(x, 8);
+    ctx.lineTo(x, h - 8);
+    ctx.stroke();
+  }
+  for (let y = 24; y < h; y += 24) {
+    ctx.beginPath();
+    ctx.moveTo(8, y);
+    ctx.lineTo(w - 8, y);
+    ctx.stroke();
+  }
 
-    // Ventilation slits
-    ctx.fillStyle = "#050b12";
-    ctx.fillRect(14, y + 6, w * 0.45, rowH - 20);
+  ctx.strokeStyle = "#48dcff";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, w - 8, h - 8);
 
-    // Status LEDs (red, amber, green, cyan — matching the left background server rack in reference!)
-    const ledColors = ["#ff4444", "#ff9d3b", "#45f59c", "#42dcff"];
-    for (let k = 0; k < 4; k++) {
-      const hash = Math.sin((r * 7 + k * 13) * 12.9898) * 43758.5453;
-      const frac = hash - Math.floor(hash);
-      const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (1.8 + frac * 4.0) + r * 2.1 + k));
-      if (frac > 0.22) {
-        const lx = w * 0.66 + k * 13;
-        const ly = y + (rowH - 8) * 0.5;
-        ctx.fillStyle = ledColors[(r + k) % ledColors.length]!;
-        ctx.globalAlpha = pulse;
-        ctx.fillRect(lx, ly - 3, 7, 6);
-        ctx.globalAlpha = 1.0;
-      }
+  if (variant === "wave") {
+    ctx.fillStyle = "#9ef2ff";
+    ctx.font = "bold 14px monospace";
+    ctx.fillText("NEURAL SYNC // LIVE", 14, 24);
+
+    ctx.strokeStyle = "#5eeeff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const u = i / 50;
+      const x = 14 + u * (w - 28);
+      const y = h * 0.58 + Math.sin(u * 14 - t * 2.8) * 24 + Math.cos(u * 27 + t * 1.9) * 10;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  } else if (variant === "bars") {
+    ctx.fillStyle = "#9ef2ff";
+    ctx.font = "bold 14px monospace";
+    ctx.fillText("HYDRAULIC PRESSURE", 14, 24);
+
+    const barCount = 9;
+    const bw = (w - 36) / barCount;
+    for (let i = 0; i < barCount; i++) {
+      const val = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.1 + i * 0.85));
+      const bh = (h - 52) * val;
+      ctx.fillStyle = i % 4 === 0 ? "#7cf5ff" : "#2ec8f8";
+      ctx.fillRect(18 + i * bw, h - 16 - bh, bw - 6, bh);
+    }
+  } else {
+    ctx.fillStyle = "#9ef2ff";
+    ctx.font = "bold 14px monospace";
+    ctx.fillText("DEPTH: 1,420M // OK", 14, 24);
+    for (let i = 0; i < 6; i++) {
+      const lw = 55 + ((i * 43 + Math.floor(t * 6)) % 120);
+      ctx.fillStyle = i % 2 === 0 ? "rgba(85, 228, 255, 0.82)" : "rgba(180, 248, 255, 0.62)";
+      ctx.fillRect(16, 40 + i * 20, Math.min(w - 32, lw), 8);
     }
   }
 };
 
-const createLabMonitorTexture = (variant: "left" | "right"): CanvasTexture => {
-  const w = 256;
-  const h = 160;
-  const { canvas, ctx } = newCanvas(w, h);
-  if (ctx) {
-    // Bright icy-cyan glowing lab terminal screen (matching glowing cyan desktop monitors in image!)
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#195e8a");
-    g.addColorStop(0.5, "#3bbce8");
-    g.addColorStop(1, "#114870");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.strokeStyle = "rgba(215, 250, 255, 0.85)";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(6, 6, w - 12, h - 12);
-
-    ctx.fillStyle = "rgba(220, 252, 255, 0.85)";
-    if (variant === "left") {
-      for (let i = 0; i < 6; i++) {
-        ctx.fillRect(20, 24 + i * 18, 70 + ((i * 37) % 110), 7);
-      }
-    } else {
-      ctx.strokeStyle = "rgba(225, 252, 255, 0.9)";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let x = 18; x < w - 18; x += 6) {
-        const y = h * 0.52 + Math.sin(x * 0.08) * 26 + Math.cos(x * 0.19) * 10;
-        if (x === 18) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.fillRect(20, 20, 90, 8);
-      ctx.fillRect(20, h - 32, 130, 8);
-    }
-  }
-  return makeTexture(canvas);
-};
-
 // ---------------------------------------------------------------------------
-// 3D Lab Room Builders
+// 3D Underwater Observatory Bay Builders
 // ---------------------------------------------------------------------------
-const buildWallsAndBulkheads = (
+
+/** Huge chamfered octagonal underwater observation window + animated ocean scene outside! */
+const buildUnderwaterObservatoryWall = (
   wallSteel: ShaderMaterial,
-  columnSteel: ShaderMaterial,
   darkSteel: ShaderMaterial,
+  trimSteel: ShaderMaterial,
 ): Group => {
   const g = new Group();
-  g.name = "lab-bulkheads";
+  g.name = "underwater-observatory-wall";
 
-  const cyanStrip = makeEmissive(0x52e0ff, 0.85, true);
-  const softLightStrip = makeEmissive(0xbef4ff, 0.75, true);
+  // 1. Animated Deep Ocean Panorama Backdrop Plane behind the window
+  const oceanPlane = new Mesh(new PlaneGeometry(16.5, 8.2), createOceanPanoramaMaterial());
+  oceanPlane.position.set(0, 3.2, BACK_Z - 2.4);
+  g.add(oceanPlane);
 
-  // Back wall
-  const backWall = new Mesh(new PlaneGeometry(20, 9.5), wallSteel);
-  backWall.position.set(0, 3.6, BACK_Z);
-  g.add(backWall);
+  // 2. Layered Underwater Abyssal City Towers & Reef Silhouettes (left & right outside window!)
+  const silhouetteFar = makeBasic(0x0c3c5c);
+  const silhouetteMid = makeBasic(0x092f4a);
+  const windowGlowCyan = makeBasic(0x6ae8ff, 0.9, true);
+  const windowGlowWarm = makeBasic(0xffd074, 0.9, true);
 
-  // Recessed central alcove behind the stasis pod
-  const alcoveFrameL = new Mesh(new BoxGeometry(0.55, 8.6, 0.9), columnSteel);
-  alcoveFrameL.position.set(-2.35, 3.6, BACK_Z + 0.35);
-  g.add(alcoveFrameL);
+  // Right underwater spire / deep-sea research tower (iconic silhouette on right side of image!)
+  const spireX = 4.35;
+  const spireZ = BACK_Z - 1.5;
+  const spireBase = new Mesh(new CylinderGeometry(0.95, 1.35, 2.2, 16), silhouetteMid);
+  spireBase.position.set(spireX, 0.8, spireZ);
+  g.add(spireBase);
+  const spireMid = new Mesh(new CylinderGeometry(0.55, 0.88, 1.5, 16), silhouetteMid);
+  spireMid.position.set(spireX, 2.55, spireZ);
+  g.add(spireMid);
+  const spireNeedle = new Mesh(new CylinderGeometry(0.08, 0.32, 1.8, 12), silhouetteFar);
+  spireNeedle.position.set(spireX, 4.15, spireZ);
+  g.add(spireNeedle);
 
-  const alcoveFrameR = new Mesh(new BoxGeometry(0.55, 8.6, 0.9), columnSteel);
-  alcoveFrameR.position.set(2.35, 3.6, BACK_Z + 0.35);
-  g.add(alcoveFrameR);
-
-  // Structural vertical bulkhead columns across back wall
-  for (const cx of [-6.6, -4.6, 4.6, 6.6]) {
-    const col = new Mesh(new BoxGeometry(0.48, 8.6, 0.65), columnSteel);
-    col.position.set(cx, 3.6, BACK_Z + 0.25);
-    g.add(col);
+  // Glowing portholes on the underwater spire
+  for (const [py, px] of [
+    [1.3, -0.35],
+    [1.3, 0.15],
+    [1.3, 0.55],
+    [2.5, -0.18],
+    [2.5, 0.22],
+  ] as const) {
+    const port = new Mesh(new PlaneGeometry(0.16, 0.10), windowGlowCyan);
+    port.position.set(spireX + px, py, spireZ + 0.92);
+    g.add(port);
   }
 
-  // Horizontal steel girder beams across back wall (mid-level & ceiling soffit)
-  for (const by of [2.5, 5.2, 6.8]) {
-    const beam = new Mesh(new BoxGeometry(18.0, by === 5.2 ? 0.42 : 0.24, 0.55), darkSteel);
-    beam.position.set(0, by, BACK_Z + 0.28);
-    g.add(beam);
+  // Left underwater outpost tower & layered rocky reef ledges
+  const leftOutpostX = -4.55;
+  const leftOutpostZ = BACK_Z - 1.6;
+  const lTower = new Mesh(new CylinderGeometry(0.82, 0.92, 3.2, 14), silhouetteMid);
+  lTower.position.set(leftOutpostX, 2.1, leftOutpostZ);
+  g.add(lTower);
+  const lPlatform = new Mesh(new CylinderGeometry(1.42, 1.25, 0.35, 16), silhouetteMid);
+  lPlatform.position.set(leftOutpostX + 0.25, 3.4, leftOutpostZ);
+  g.add(lPlatform);
+  for (const px of [-0.28, 0.18]) {
+    const port = new Mesh(new PlaneGeometry(0.15, 0.09), windowGlowWarm);
+    port.position.set(leftOutpostX + px, 2.95, leftOutpostZ + 0.86);
+    g.add(port);
   }
 
-  // Cool recessed horizontal light strips running along upper lab bulkhead
-  const upperLight = new Mesh(new PlaneGeometry(16.0, 0.08), softLightStrip);
-  upperLight.position.set(0, 5.48, BACK_Z + 0.57);
-  g.add(upperLight);
+  // Underwater coral / rocky seabed mounds across bottom of the window
+  for (const [rx, ry, rr] of [
+    [-4.8, 0.3, 1.3],
+    [-3.2, 0.1, 1.0],
+    [-1.4, -0.1, 0.85],
+    [1.8, 0.0, 0.95],
+    [3.6, 0.25, 1.25],
+    [5.2, 0.45, 1.4],
+  ] as const) {
+    const rock = new Mesh(new SphereGeometry(rr, 10, 8), silhouetteFar);
+    rock.scale.set(1.2, 0.85, 0.6);
+    rock.position.set(rx, ry, BACK_Z - 1.9);
+    g.add(rock);
+  }
 
-  const midAccent = new Mesh(new PlaneGeometry(14.0, 0.04), cyanStrip);
-  midAccent.position.set(0, 2.66, BACK_Z + 0.57);
-  g.add(midAccent);
+  // 3. ANIMATED MINI UNDERWATER RESEARCH SUBMARINE cruising across upper-right ocean!
+  submarineGroup = new Group();
+  const subHullMat = makeBasic(0x133854);
+  const subTrimMat = makeBasic(0x225a7e);
+  const subHull = new Mesh(new SphereGeometry(0.42, 16, 12), subHullMat);
+  subHull.scale.set(1.45, 0.85, 0.85);
+  submarineGroup.add(subHull);
 
-  // Left & Right side walls with structural ribs & ceiling light strips
+  const subTower = new Mesh(new BoxGeometry(0.32, 0.26, 0.24), subTrimMat);
+  subTower.position.set(0.08, 0.32, 0);
+  submarineGroup.add(subTower);
+
+  // Glowing bright cyan front observation dome on submarine
+  const subDome = new Mesh(new SphereGeometry(0.24, 14, 10), makeBasic(0x78f4ff));
+  subDome.position.set(-0.46, 0.02, 0.08);
+  submarineGroup.add(subDome);
+
+  // Twin warm-yellow headlights & glowing rear thruster
+  for (const lx of [-0.36, -0.14]) {
+    const light = new Mesh(new CircleGeometry(0.07, 10), windowGlowWarm);
+    light.position.set(lx, -0.24, 0.32);
+    submarineGroup.add(light);
+  }
+  const thruster = new Mesh(new CircleGeometry(0.09, 10), windowGlowCyan);
+  thruster.position.set(0.66, -0.02, 0.05);
+  submarineGroup.add(thruster);
+
+  submarineGroup.position.set(1.9, 4.15, BACK_Z - 1.25);
+  g.add(submarineGroup);
+
+  // 4. Animated Swimming Silhouette Fish gliding across the blue water!
+  const fishMat = makeBasic(0x3ad4ff, 0.65, true);
+  const fishSpecs = [
+    { x: -3.2, y: 2.75, speed: 0.28, range: 2.8, dir: 1, s: 0.22 },
+    { x: -2.4, y: 2.52, speed: 0.32, range: 3.1, dir: 1, s: 0.16 },
+    { x: 2.2, y: 2.15, speed: 0.22, range: 2.4, dir: -1, s: 0.18 },
+    { x: 0.8, y: 3.65, speed: 0.19, range: 2.6, dir: -1, s: 0.15 },
+  ];
+  for (const fs of fishSpecs) {
+    const fShape = new Shape();
+    fShape.moveTo(0.8, 0);
+    fShape.quadraticCurveTo(0.1, 0.35, -0.45, 0.08);
+    fShape.lineTo(-0.85, 0.32);
+    fShape.lineTo(-0.7, 0);
+    fShape.lineTo(-0.85, -0.32);
+    fShape.lineTo(-0.45, -0.08);
+    fShape.quadraticCurveTo(0.1, -0.35, 0.8, 0);
+    const fMesh = new Mesh(new ShapeGeometry(fShape), fishMat);
+    fMesh.scale.set(fs.s * fs.dir, fs.s, 1);
+    fMesh.position.set(fs.x, fs.y, BACK_Z - 1.35);
+    g.add(fMesh);
+    fishList.push({ mesh: fMesh, baseX: fs.x, baseY: fs.y, speed: fs.speed, range: fs.range, dir: fs.dir });
+  }
+
+  // 5. Heavy Armored Bulkhead Wall with HUGE CHAMFERED OCTAGONAL WINDOW CUTOUT!
+  const wallShape = new Shape();
+  wallShape.moveTo(-10.5, -1.5);
+  wallShape.lineTo(10.5, -1.5);
+  wallShape.lineTo(10.5, 8.8);
+  wallShape.lineTo(-10.5, 8.8);
+  wallShape.closePath();
+
+  // Chamfered octagonal observation viewport hole (W: -5.3..+5.3, Y: 0.55..5.65, chamfer 0.85)
+  const wx = 5.3;
+  const wyBot = 0.55;
+  const wyTop = 5.65;
+  const ch = 0.85;
+  const hole = new Shape();
+  hole.moveTo(-wx + ch, wyBot);
+  hole.lineTo(wx - ch, wyBot);
+  hole.lineTo(wx, wyBot + ch);
+  hole.lineTo(wx, wyTop - ch);
+  hole.lineTo(wx - ch, wyTop);
+  hole.lineTo(-wx + ch, wyTop);
+  hole.lineTo(-wx, wyTop - ch);
+  hole.lineTo(-wx, wyBot + ch);
+  hole.closePath();
+  wallShape.holes.push(hole);
+
+  const bulkhead = new Mesh(new ShapeGeometry(wallShape), wallSteel);
+  bulkhead.position.set(0, 0, BACK_Z);
+  g.add(bulkhead);
+
+  // Heavy recessed steel bezel framing the chamfered window edge
+  const bezelPts: [number, number][] = [
+    [-wx + ch, wyBot],
+    [wx - ch, wyBot],
+    [wx, wyBot + ch],
+    [wx, wyTop - ch],
+    [wx - ch, wyTop],
+    [-wx + ch, wyTop],
+    [-wx, wyTop - ch],
+    [-wx, wyBot + ch],
+  ];
+  const windowGlowEdge = makeBasic(0x52dcff, 0.45, true);
+  for (let i = 0; i < bezelPts.length; i++) {
+    const a = bezelPts[i]!;
+    const b = bezelPts[(i + 1) % bezelPts.length]!;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+
+    const frameBar = new Mesh(new BoxGeometry(len + 0.16, 0.24, 0.58), trimSteel);
+    frameBar.position.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, BACK_Z + 0.12);
+    frameBar.rotation.z = ang;
+    g.add(frameBar);
+
+    const rimLine = new Mesh(new BoxGeometry(len, 0.035, 0.04), windowGlowEdge);
+    rimLine.position.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, BACK_Z + 0.42);
+    rimLine.rotation.z = ang;
+    g.add(rimLine);
+  }
+
+  // Heavy upper mechanical vents & industrial pipes along top bulkhead above window
   for (const s of [-1, 1]) {
-    const sideWall = new Mesh(new PlaneGeometry(12.5, 9.5), wallSteel);
-    sideWall.position.set(s * SIDE_X, 3.6, 0.6);
+    const ventBox = new Mesh(new BoxGeometry(2.2, 0.85, 0.45), darkSteel);
+    ventBox.position.set(s * 3.8, 6.45, BACK_Z + 0.25);
+    g.add(ventBox);
+
+    const upperPipe = new Mesh(new CylinderGeometry(0.14, 0.14, 5.2, 12), trimSteel);
+    upperPipe.rotation.z = Math.PI / 2;
+    upperPipe.position.set(s * 3.6, 7.15, BACK_Z + 0.55);
+    g.add(upperPipe);
+  }
+
+  // Side walls closing off left & right flanks
+  for (const s of [-1, 1]) {
+    const sideWall = new Mesh(new PlaneGeometry(12.5, 9.8), wallSteel);
+    sideWall.position.set(s * 7.8, 3.6, 0.5);
     sideWall.rotation.y = -s * (Math.PI / 2);
     g.add(sideWall);
-
-    for (const cz of [-4.2, -1.8, 0.6, 3.0]) {
-      const rib = new Mesh(new BoxGeometry(0.55, 8.6, 0.42), columnSteel);
-      rib.position.set(s * (SIDE_X - 0.25), 3.6, cz);
-      g.add(rib);
-    }
-
-    // Horizontal conduit rail on side walls
-    const rail = new Mesh(new BoxGeometry(0.35, 0.28, 11.5), darkSteel);
-    rail.position.set(s * (SIDE_X - 0.22), 4.8, 0.5);
-    g.add(rail);
-
-    const sideLight = new Mesh(new PlaneGeometry(11.0, 0.07), softLightStrip);
-    sideLight.position.set(s * (SIDE_X - 0.42), 5.02, 0.5);
-    sideLight.rotation.y = -s * (Math.PI / 2);
-    g.add(sideLight);
-  }
-
-  // Industrial Ceiling deck with recessed overhead light bays
-  const ceiling = new Mesh(new PlaneGeometry(18, 13), darkSteel);
-  ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.set(0, CEIL_Y, 0.5);
-  g.add(ceiling);
-
-  for (const lz of [-3.6, -1.2, 1.4]) {
-    const cBeam = new Mesh(new BoxGeometry(16.0, 0.36, 0.45), columnSteel);
-    cBeam.position.set(0, CEIL_Y - 0.22, lz);
-    g.add(cBeam);
   }
 
   return g;
 };
 
-/** Industrial metal catwalk railings flanking both left & right sides of the cryo pod! */
-const buildCatwalkRailings = (railSteel: ShaderMaterial, darkSteel: ShaderMaterial): Group => {
+/** Left & right stacked glowing cyan telemetry monitor bays (matching left/right borders of image!). */
+const buildFlankingMonitorStacks = (darkSteel: ShaderMaterial): Group => {
   const g = new Group();
-  g.name = "lab-catwalks";
+  g.name = "bay-monitor-stacks";
 
-  const railYTop = FLOOR_Y + 1.38;
-  const railYMid = FLOOR_Y + 0.78;
-  const postH = 1.42;
+  const specs: { x: number; y: number; z: number; rotY: number; w: number; h: number; variant: "wave" | "bars" | "data" }[] = [
+    // Left stack (top waveform, mid bar chart, bottom data)
+    { x: -4.55, y: 3.15, z: -1.4, rotY: 0.46, w: 1.55, h: 0.96, variant: "wave" },
+    { x: -4.65, y: 1.98, z: -1.2, rotY: 0.44, w: 1.48, h: 1.12, variant: "bars" },
+    { x: -4.65, y: 0.82, z: -1.1, rotY: 0.44, w: 1.42, h: 0.88, variant: "data" },
+    // Right stack (top data, mid bar chart)
+    { x: 4.55, y: 3.15, z: -1.4, rotY: -0.46, w: 1.55, h: 0.96, variant: "data" },
+    { x: 4.65, y: 1.98, z: -1.2, rotY: -0.44, w: 1.48, h: 1.12, variant: "bars" },
+  ];
 
-  for (const s of [-1, 1]) {
-    // Raised metal walkway deck on left & right of central pod bay
-    const deck = new Mesh(new BoxGeometry(5.2, 0.14, 5.8), darkSteel);
-    deck.position.set(s * 4.85, FLOOR_Y + 0.04, -1.2);
-    g.add(deck);
-
-    // Front horizontal guardrail facing the camera (X = ±2.35 .. ±7.2 at Z = 0.65)
-    const frontLen = 4.9;
-    const frontX = s * 4.78;
-    const frontZ = 0.65;
-
-    for (const ry of [railYTop, railYMid]) {
-      const bar = new Mesh(new CylinderGeometry(0.032, 0.032, frontLen, 10), railSteel);
-      bar.rotation.z = Math.PI / 2;
-      bar.position.set(frontX, ry, frontZ);
-      g.add(bar);
+  for (const sp of specs) {
+    const cw = 256;
+    const ch = 176;
+    const { canvas, ctx } = newCanvas(cw, ch);
+    const tex = makeTexture(canvas);
+    if (ctx) {
+      drawMonitorCanvas(ctx, cw, ch, 0, sp.variant);
+      tex.needsUpdate = true;
+      monitorHuds.push({ ctx, tex, w: cw, h: ch, variant: sp.variant });
     }
 
-    // Bottom toe kick-plate
-    const kick = new Mesh(new BoxGeometry(frontLen, 0.16, 0.04), darkSteel);
-    kick.position.set(frontX, FLOOR_Y + 0.16, frontZ);
-    g.add(kick);
+    const holder = new Group();
+    holder.position.set(sp.x, sp.y, sp.z);
+    holder.rotation.y = sp.rotY;
 
-    // Vertical stanchion posts along front rail
-    for (let i = 0; i <= 4; i++) {
-      const px = s * (2.35 + i * 1.2);
-      const post = new Mesh(new CylinderGeometry(0.036, 0.036, postH, 10), railSteel);
-      post.position.set(px, FLOOR_Y + postH * 0.5, frontZ);
-      g.add(post);
-    }
+    const frame = new Mesh(new BoxGeometry(sp.w + 0.14, sp.h + 0.14, 0.12), darkSteel);
+    holder.add(frame);
 
-    // Side return guardrail running back alongside the central pod bay (X = ±2.35, Z = -3.6..0.65)
-    const sideLen = 4.25;
-    const sideZ = -1.48;
-    const sideX = s * 2.35;
+    const screenMat = new MeshBasicMaterial({ map: tex });
+    basicMats.push(screenMat);
+    const screen = new Mesh(new PlaneGeometry(sp.w, sp.h), screenMat);
+    screen.position.z = 0.068;
+    holder.add(screen);
 
-    for (const ry of [railYTop, railYMid]) {
-      const bar = new Mesh(new CylinderGeometry(0.032, 0.032, sideLen, 10), railSteel);
-      bar.rotation.x = Math.PI / 2;
-      bar.position.set(sideX, ry, sideZ);
-      g.add(bar);
-    }
-
-    for (let i = 1; i <= 3; i++) {
-      const pz = frontZ - i * 1.35;
-      const post = new Mesh(new CylinderGeometry(0.036, 0.036, postH, 10), railSteel);
-      post.position.set(sideX, FLOOR_Y + postH * 0.5, pz);
-      g.add(post);
-    }
+    g.add(holder);
   }
 
   return g;
 };
 
-/** Glowing background server racks & cyan lab workstations behind the left & right catwalks. */
-const buildLabEquipment = (darkSteel: ShaderMaterial, columnSteel: ShaderMaterial): Group => {
+/** Industrial lab deck with glossy ocean-reflecting puddles, trailing cables & equipment crates. */
+const buildFloorDetails = (darkSteel: ShaderMaterial, trimSteel: ShaderMaterial): Group => {
   const g = new Group();
-  g.name = "lab-equipment";
+  g.name = "bay-floor-details";
 
-  // Animated server rack LED canvas texture
-  const sw = 128;
-  const sh = 320;
-  const { canvas, ctx } = newCanvas(sw, sh);
-  serverRackCtx = ctx;
-  serverRackTex = makeTexture(canvas);
-  if (ctx) {
-    drawServerRackLeds(ctx, sw, sh, 0);
-    serverRackTex.needsUpdate = true;
+  // Dark steel floor slab under the robotics bay
+  const floorDeck = new Mesh(new PlaneGeometry(18, 14), darkSteel);
+  floorDeck.rotation.x = -Math.PI / 2;
+  floorDeck.position.set(0, FLOOR_Y, 0.2);
+  g.add(floorDeck);
+
+  // Subtle glossy ocean-blue reflecting puddles on the wet metal floor (iconic detail from image!)
+  const puddleMat = makeBasic(0x42b4e6, 0.34, true);
+  const puddles: [number, number, number, number][] = [
+    [-2.5, 2.4, 0.72, 0.38],
+    [-3.6, 1.3, 0.55, 0.28],
+    [1.8, 2.1, 0.65, 0.30],
+    [3.1, 1.0, 0.48, 0.26],
+  ];
+  for (const [px, pz, sx, sz] of puddles) {
+    const p = new Mesh(new CircleGeometry(1, 20), puddleMat);
+    p.rotation.x = -Math.PI / 2;
+    p.scale.set(sx, sz, 1);
+    p.position.set(px, FLOOR_Y + 0.015, pz);
+    g.add(p);
   }
 
-  const rackFaceMat = new MeshBasicMaterial({ map: serverRackTex });
-  basicMats.push(rackFaceMat);
-
-  const leftMonMat = new MeshBasicMaterial({ map: createLabMonitorTexture("left") });
-  const rightMonMat = new MeshBasicMaterial({ map: createLabMonitorTexture("right") });
-  basicMats.push(leftMonMat, rightMonMat);
-
-  const redLed = makeEmissive(0xff3838, 0.95, true);
-  const amberLed = makeEmissive(0xff9630, 0.95, true);
-
-  for (const s of [-1, 1]) {
-    // Tall dark server rack cabinet flanking the back wall
-    const rackX = s * 4.35;
-    const rackZ = BACK_Z + 1.15;
-    const rackBody = new Mesh(new BoxGeometry(1.15, 3.3, 0.85), darkSteel);
-    rackBody.position.set(rackX, FLOOR_Y + 1.65, rackZ);
-    g.add(rackBody);
-
-    const rackFace = new Mesh(new PlaneGeometry(0.96, 2.95), rackFaceMat);
-    rackFace.position.set(rackX, FLOOR_Y + 1.68, rackZ + 0.435);
-    g.add(rackFace);
-
-    // Top red/amber indicator beacon on server rack (matches red beacon in left background of image!)
-    const beacon = new Mesh(new BoxGeometry(0.18, 0.08, 0.08), s < 0 ? redLed : amberLed);
-    beacon.position.set(rackX - s * 0.32, FLOOR_Y + 3.22, rackZ + 0.44);
-    g.add(beacon);
-
-    // Glowing lab workstation desk + dual cyan monitor console beside the server rack
-    const deskX = s * 3.15;
-    const deskZ = BACK_Z + 1.55;
-    const desk = new Mesh(new BoxGeometry(1.45, 0.98, 0.78), columnSteel);
-    desk.position.set(deskX, FLOOR_Y + 0.49, deskZ);
-    g.add(desk);
-
-    const monFrame = new Mesh(new BoxGeometry(1.18, 0.78, 0.08), darkSteel);
-    monFrame.position.set(deskX, FLOOR_Y + 1.48, deskZ - 0.12);
-    monFrame.rotation.y = -s * 0.18;
-    g.add(monFrame);
-
-    const monScreen = new Mesh(new PlaneGeometry(1.06, 0.66), s < 0 ? leftMonMat : rightMonMat);
-    monScreen.position.set(deskX + s * 0.01, FLOOR_Y + 1.48, deskZ - 0.07);
-    monScreen.rotation.y = -s * 0.18;
-    g.add(monScreen);
+  // Heavy industrial floor cables snaking across the steel deck
+  const cableDark = makeBasic(0x121d28);
+  const cableRust = makeBasic(0x6b322d);
+  const floorCables: { pts: [number, number, number][]; mat: MeshBasicMaterial; r: number }[] = [
+    {
+      pts: [
+        [0.55, FLOOR_Y + 0.04, 1.35],
+        [0.95, FLOOR_Y + 0.03, 2.2],
+        [2.4, FLOOR_Y + 0.03, 2.6],
+        [4.5, FLOOR_Y + 0.03, 2.3],
+      ],
+      mat: cableRust,
+      r: 0.032,
+    },
+    {
+      pts: [
+        [0.75, FLOOR_Y + 0.04, 1.35],
+        [1.3, FLOOR_Y + 0.03, 2.45],
+        [3.0, FLOOR_Y + 0.03, 2.9],
+        [5.0, FLOOR_Y + 0.03, 2.7],
+      ],
+      mat: cableDark,
+      r: 0.038,
+    },
+    {
+      pts: [
+        [-0.65, FLOOR_Y + 0.04, 1.35],
+        [-1.35, FLOOR_Y + 0.03, 2.15],
+        [-2.85, FLOOR_Y + 0.03, 2.35],
+        [-4.8, FLOOR_Y + 0.03, 1.9],
+      ],
+      mat: cableDark,
+      r: 0.036,
+    },
+  ];
+  for (const fc of floorCables) {
+    const curve = new CatmullRomCurve3(fc.pts.map(([x, y, z]) => new Vector3(x, y, z)));
+    g.add(new Mesh(new TubeGeometry(curve, 22, fc.r, 7, false), fc.mat));
   }
 
-  return g;
-};
+  // Industrial equipment crates / consoles framing lower-left & lower-right foreground corners
+  const crateL = new Mesh(new BoxGeometry(1.15, 0.72, 0.95), trimSteel);
+  crateL.position.set(-4.1, FLOOR_Y + 0.36, 2.5);
+  crateL.rotation.y = 0.25;
+  g.add(crateL);
 
-/** Overhead industrial steel conduit pipes & sweeping dark cables connecting pod to lab walls. */
-const buildOverheadPipesAndCables = (pipeSteel: ShaderMaterial, darkSteel: ShaderMaterial): Group => {
-  const g = new Group();
-  g.name = "lab-pipes";
-
-  // Horizontal steel pipes across upper back wall
-  for (const [py, pz, r] of [
-    [5.85, BACK_Z + 0.65, 0.085],
-    [6.15, BACK_Z + 0.72, 0.06],
-    [4.45, BACK_Z + 0.55, 0.055],
-  ] as const) {
-    const pipe = new Mesh(new CylinderGeometry(r, r, 16.0, 12), pipeSteel);
-    pipe.rotation.z = Math.PI / 2;
-    pipe.position.set(0, py, pz);
-    g.add(pipe);
-  }
-
-  // Sweeping hanging cables arching from the upper pod zone out to the left & right lab bulkheads
-  for (const s of [-1, 1]) {
-    const c1 = new CatmullRomCurve3([
-      new Vector3(s * 1.15, 4.65, -0.15),
-      new Vector3(s * 2.45, 4.35, -1.25),
-      new Vector3(s * 4.4, 4.85, -3.1),
-      new Vector3(s * 6.8, 5.55, -4.4),
-    ]);
-    g.add(new Mesh(new TubeGeometry(c1, 24, 0.048, 8, false), darkSteel));
-
-    const c2 = new CatmullRomCurve3([
-      new Vector3(s * 1.25, 4.3, 0.15),
-      new Vector3(s * 2.8, 3.6, -0.6),
-      new Vector3(s * 5.2, 4.1, -2.0),
-      new Vector3(s * 7.2, 4.75, -2.8),
-    ]);
-    g.add(new Mesh(new TubeGeometry(c2, 24, 0.032, 8, false), darkSteel));
-  }
+  const crateR = new Mesh(new BoxGeometry(1.25, 0.88, 1.05), trimSteel);
+  crateR.position.set(4.2, FLOOR_Y + 0.44, 2.4);
+  crateR.rotation.y = -0.22;
+  g.add(crateR);
 
   return g;
 };
@@ -497,22 +658,22 @@ const init = () => {
   shaderMats = [];
   basicMats = [];
   ownedTextures = [];
+  monitorHuds = [];
+  fishList = [];
+  submarineGroup = null;
   lastHudDraw = -1;
 
   roomGroup = new Group();
-  roomGroup.name = "sci-fi-lab-room";
+  roomGroup.name = "underwater-robotics-bay";
 
-  const wallSteel = createLabSteelMaterial("#162535", "#4c7394", "#08121c", 0.52);
-  const columnSteel = createLabSteelMaterial("#1f3042", "#698fb0", "#0b1622", 0.62);
-  const railSteel = createLabSteelMaterial("#3a5168", "#9ec8e8", "#101e2c", 0.78);
-  const darkSteel = createLabSteelMaterial("#101a26", "#3d556e", "#050b12", 0.35);
+  const wallSteel = createBaySteelMaterial("#1b2c3b", "#5c86a6", "#09131c", 0.58);
+  const trimSteel = createBaySteelMaterial("#283d4f", "#7aa6c7", "#0f1c28", 0.68);
+  const darkSteel = createBaySteelMaterial("#121f2b", "#45637d", "#070f17", 0.42);
 
-  roomGroup.add(buildWallsAndBulkheads(wallSteel, columnSteel, darkSteel));
-  roomGroup.add(buildCatwalkRailings(railSteel, darkSteel));
-  roomGroup.add(buildLabEquipment(darkSteel, columnSteel));
-  roomGroup.add(buildOverheadPipesAndCables(railSteel, darkSteel));
+  roomGroup.add(buildUnderwaterObservatoryWall(wallSteel, darkSteel, trimSteel));
+  roomGroup.add(buildFlankingMonitorStacks(darkSteel));
+  roomGroup.add(buildFloorDetails(darkSteel, trimSteel));
 
-  // Add to renderTarget.scene so the lab room clips cleanly inside the About rounded portal!
   renderTarget.scene.add(roomGroup);
   gsap.ticker.add(tick);
 };
@@ -529,20 +690,30 @@ const tick = () => {
   const time = gsap.ticker.time;
   for (const m of shaderMats) {
     if (m.uniforms.uTime) m.uniforms.uTime.value = time;
-    if (m.uniforms.uPodCenter) {
-      m.uniforms.uPodCenter.value.set(
-        lab.group.position.x,
-        lab.group.position.y + 2.0,
-        lab.group.position.z,
-      );
-    }
   }
 
-  // Gently animate server rack LEDs at ~6fps
-  if (serverRackCtx && serverRackTex && time - lastHudDraw >= 1 / 6) {
+  // Cruise mini underwater submarine gracefully across the upper ocean window!
+  if (submarineGroup) {
+    const cycle = (time * 0.055) % 1;
+    submarineGroup.position.x = 3.8 - cycle * 7.6;
+    submarineGroup.position.y = 4.15 + Math.sin(time * 0.85) * 0.16;
+    submarineGroup.rotation.z = Math.cos(time * 0.85) * 0.04;
+  }
+
+  // Swim background fish silhouettes peacefully
+  for (const f of fishList) {
+    const offset = Math.sin(time * f.speed + f.baseX) * f.range;
+    f.mesh.position.x = f.baseX + offset;
+    f.mesh.position.y = f.baseY + Math.sin(time * (f.speed * 2.2) + f.baseY) * 0.08;
+  }
+
+  // Redraw animated side monitor canvases at ~10fps
+  if (time - lastHudDraw >= 1 / 10) {
     lastHudDraw = time;
-    drawServerRackLeds(serverRackCtx, 128, 320, time);
-    serverRackTex.needsUpdate = true;
+    for (const mh of monitorHuds) {
+      drawMonitorCanvas(mh.ctx, mh.w, mh.h, time, mh.variant);
+      mh.tex.needsUpdate = true;
+    }
   }
 };
 
@@ -564,8 +735,9 @@ const destroy = () => {
   shaderMats = [];
   basicMats = [];
   ownedTextures = [];
-  serverRackTex = null;
-  serverRackCtx = null;
+  monitorHuds = [];
+  fishList = [];
+  submarineGroup = null;
   roomGroup = null;
 };
 
