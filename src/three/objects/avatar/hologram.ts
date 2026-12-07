@@ -90,7 +90,7 @@ const tick = () => {
   hologramUniforms.uProgress.value = aboutProgress.value * 1.1 - 0.1;
 
   if (!mesh) return;
-  mesh.visible = sceneWeights.about > 0.001;
+  mesh.visible = sceneWeights.about > 0.01 && aboutProgress.value > 0.01;
 };
 
 const destroy = () => {

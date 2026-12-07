@@ -665,6 +665,7 @@ const init = () => {
 
   roomGroup = new Group();
   roomGroup.name = "underwater-robotics-bay";
+  roomGroup.visible = false;
 
   const wallSteel = createBaySteelMaterial("#1b2c3b", "#5c86a6", "#09131c", 0.58);
   const trimSteel = createBaySteelMaterial("#283d4f", "#7aa6c7", "#0f1c28", 0.68);

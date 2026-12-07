@@ -22,6 +22,8 @@ import {
 import gsap from "gsap";
 import { sceneWeights, sceneWeightsInOut } from "../../../animations/scenes";
 import { aboutProgress } from "../../../animations/transitions/about";
+import { renderTarget } from "../../core/renderTarget";
+import { lab } from ".";
 
 // ---------------------------------------------------------------------------
 // Layout constants (avatar stands centered at x=0, feet near FLOOR_Y)
@@ -820,7 +822,7 @@ const createLowerRoboticArms = (
 // ---------------------------------------------------------------------------
 // Lifecycle
 // ---------------------------------------------------------------------------
-const init = (parentGroup: Group) => {
+const init = (_parentGroup?: Group) => {
   if (rootGroup) return;
 
   fadeMaterials = [];
@@ -834,6 +836,7 @@ const init = (parentGroup: Group) => {
   rootGroup.name = "cybernetic-assembly-stand";
   rootGroup.scale.setScalar(CHAMBER_SCALE);
   rootGroup.position.set(0, CENTER_Y * (1 - CHAMBER_SCALE), 0);
+  rootGroup.visible = false;
 
   const steel = createRigMetalMaterial("steel");
   const dark = createRigMetalMaterial("dark");
@@ -846,20 +849,33 @@ const init = (parentGroup: Group) => {
   rootGroup.add(createUpperRoboticArms(steel, dark, joint));
   rootGroup.add(createLowerRoboticArms(steel, dark, joint, rust));
 
-  parentGroup.add(rootGroup);
+  // Render inside renderTarget.scene so the About portal (darkPlane) cleanly masks the
+  // entire hologram stand off the Hero page and depth-sorts it with the underwater lab room!
+  renderTarget.scene.add(rootGroup);
   gsap.ticker.add(tick);
 };
 
 const tick = () => {
   if (!rootGroup) return;
 
-  const isVisible = sceneWeights.about > 0.001;
+  // On desktop, about ScrollTrigger starts 200px early (so about.in can be ~0.18 at scrollY=0).
+  // Keep the stand hidden until scrolling genuinely enters About, and fade out cleanly past About.
+  const aboutIn = sceneWeightsInOut.about.in;
+  const aboutOut = sceneWeightsInOut.about.out;
+  const reveal = Math.max(0, Math.min(1, (aboutIn - 0.28) / 0.45)) * (1 - aboutOut);
+  const isVisible = sceneWeights.about > 0.01 && reveal > 0.005;
   rootGroup.visible = isVisible;
   if (!isVisible) return;
 
+  rootGroup.position.set(
+    lab.group.position.x,
+    lab.group.position.y + CENTER_Y * (1 - CHAMBER_SCALE),
+    lab.group.position.z,
+  );
+
   const time = gsap.ticker.time;
   const progress = aboutProgress.value;
-  const opacity = Math.min(1, sceneWeightsInOut.about.in * (0.72 + 0.28 * progress));
+  const opacity = Math.min(1, reveal * (0.78 + 0.22 * progress));
 
   for (const mat of fadeMaterials) {
     mat.opacity = (mat.userData.baseOpacity as number) * opacity;
