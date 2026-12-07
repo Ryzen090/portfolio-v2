@@ -347,12 +347,11 @@ const drawBackboardHud = (
 // 3D Geometry Builders
 // ---------------------------------------------------------------------------
 
-/** Heavy chamfered square steel platform stand with front equalizer console & floor cables. */
+/** Heavy chamfered square steel platform stand with front equalizer console. */
 const createAssemblyPlatform = (
   steel: ShaderMaterial,
   dark: ShaderMaterial,
   joint: ShaderMaterial,
-  rust: ShaderMaterial,
 ): Group => {
   const g = new Group();
   g.name = "assembly-platform";
@@ -409,25 +408,6 @@ const createAssemblyPlatform = (
   frontScreen.position.set(0, FLOOR_Y - 0.14, 1.025);
   frontScreen.renderOrder = 26;
   g.add(frontScreen);
-
-  // Heavy colored power cables plugging into front platform sockets and curving down to floor!
-  const plugSpecs: { x: number; mat: ShaderMaterial; dx: number }[] = [
-    { x: 0.62, mat: rust, dx: 0.32 },
-    { x: 0.78, mat: dark, dx: 0.48 },
-    { x: 0.94, mat: steel, dx: 0.65 },
-    { x: -0.78, mat: dark, dx: -0.45 },
-  ];
-  for (const ps of plugSpecs) {
-    const c = new CatmullRomCurve3([
-      new Vector3(ps.x, FLOOR_Y - 0.14, 1.03),
-      new Vector3(ps.x + ps.dx * 0.25, FLOOR_Y - 0.22, 1.24),
-      new Vector3(ps.x + ps.dx * 0.65, FLOOR_Y - 0.42, 1.48),
-      new Vector3(ps.x + ps.dx, FLOOR_Y - 0.45, 1.88),
-    ]);
-    const tube = new Mesh(new TubeGeometry(c, 16, 0.028, 7, false), ps.mat);
-    tube.renderOrder = 24;
-    g.add(tube);
-  }
 
   return g;
 };
@@ -843,7 +823,7 @@ const init = (_parentGroup?: Group) => {
   const joint = createRigMetalMaterial("joint");
   const rust = createRigMetalMaterial("rust");
 
-  rootGroup.add(createAssemblyPlatform(steel, dark, joint, rust));
+  rootGroup.add(createAssemblyPlatform(steel, dark, joint));
   rootGroup.add(createDiagnosticBackboard(steel, dark, joint));
   rootGroup.add(createOverheadGantryHub(steel, dark, joint));
   rootGroup.add(createUpperRoboticArms(steel, dark, joint));

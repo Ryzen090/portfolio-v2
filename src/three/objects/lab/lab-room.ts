@@ -2,11 +2,12 @@ import {
   AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
-  CatmullRomCurve3,
   CircleGeometry,
   Color,
+  ConeGeometry,
   CylinderGeometry,
   DoubleSide,
+  ExtrudeGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -15,8 +16,6 @@ import {
   Shape,
   ShapeGeometry,
   SphereGeometry,
-  TubeGeometry,
-  Vector3,
 } from "three";
 import gsap from "gsap";
 import { renderTarget } from "../../core/renderTarget";
@@ -30,7 +29,8 @@ let roomGroup: Group | null = null;
 let shaderMats: ShaderMaterial[] = [];
 let basicMats: MeshBasicMaterial[] = [];
 let submarineGroup: Group | null = null;
-let fishList: { mesh: Mesh; baseX: number; baseY: number; speed: number; range: number; dir: number }[] = [];
+let sharkGroup: Group | null = null;
+let sharkTailGroup: Group | null = null;
 
 const FLOOR_Y = -0.52;
 const BACK_Z = -5.2;
@@ -315,29 +315,101 @@ const buildUnderwaterObservatoryWall = (
   submarineGroup.position.set(1.9, 4.15, BACK_Z - 1.25);
   g.add(submarineGroup);
 
-  // 4. Animated Swimming Silhouette Fish gliding across the blue water!
-  const fishMat = makeBasic(0x3ad4ff, 0.65, true);
-  const fishSpecs = [
-    { x: -3.2, y: 2.75, speed: 0.28, range: 2.8, dir: 1, s: 0.22 },
-    { x: -2.4, y: 2.52, speed: 0.32, range: 3.1, dir: 1, s: 0.16 },
-    { x: 2.2, y: 2.15, speed: 0.22, range: 2.4, dir: -1, s: 0.18 },
-    { x: 0.8, y: 3.65, speed: 0.19, range: 2.6, dir: -1, s: 0.15 },
-  ];
-  for (const fs of fishSpecs) {
-    const fShape = new Shape();
-    fShape.moveTo(0.8, 0);
-    fShape.quadraticCurveTo(0.1, 0.35, -0.45, 0.08);
-    fShape.lineTo(-0.85, 0.32);
-    fShape.lineTo(-0.7, 0);
-    fShape.lineTo(-0.85, -0.32);
-    fShape.lineTo(-0.45, -0.08);
-    fShape.quadraticCurveTo(0.1, -0.35, 0.8, 0);
-    const fMesh = new Mesh(new ShapeGeometry(fShape), fishMat);
-    fMesh.scale.set(fs.s * fs.dir, fs.s, 1);
-    fMesh.position.set(fs.x, fs.y, BACK_Z - 1.35);
-    g.add(fMesh);
-    fishList.push({ mesh: fMesh, baseX: fs.x, baseY: fs.y, speed: fs.speed, range: fs.range, dir: fs.dir });
+  // 4. Animated Big Shark patrolling across the deep ocean window!
+  const sharkDarkMat = makeBasic(0x092a42);
+  const sharkBellyMat = makeBasic(0x14496b);
+  const sharkAccentMat = makeBasic(0x3bc8ee, 0.7, true);
+
+  sharkGroup = new Group();
+  sharkGroup.name = "ocean-big-shark";
+
+  const body = new Mesh(new SphereGeometry(0.42, 20, 14), sharkDarkMat);
+  body.scale.set(2.65, 0.86, 0.72);
+  sharkGroup.add(body);
+
+  const belly = new Mesh(new SphereGeometry(0.38, 16, 12), sharkBellyMat);
+  belly.scale.set(2.3, 0.58, 0.64);
+  belly.position.set(0.06, -0.1, 0);
+  sharkGroup.add(belly);
+
+  const snout = new Mesh(new ConeGeometry(0.28, 0.78, 14), sharkDarkMat);
+  snout.rotation.z = -Math.PI / 2;
+  snout.scale.set(0.85, 1, 0.72);
+  snout.position.set(1.12, -0.02, 0);
+  sharkGroup.add(snout);
+
+  // Tall iconic dorsal fin
+  const dorsalShape = new Shape();
+  dorsalShape.moveTo(-0.34, 0);
+  dorsalShape.quadraticCurveTo(-0.08, 0.44, -0.16, 0.76);
+  dorsalShape.quadraticCurveTo(0.18, 0.46, 0.34, 0);
+  dorsalShape.closePath();
+  const dorsalGeo = new ExtrudeGeometry(dorsalShape, { depth: 0.05, bevelEnabled: false });
+  dorsalGeo.translate(0, 0, -0.025);
+  const dorsalFin = new Mesh(dorsalGeo, sharkDarkMat);
+  dorsalFin.position.set(0.02, 0.28, 0);
+  sharkGroup.add(dorsalFin);
+
+  // Secondary small rear dorsal fin
+  const dorsal2 = new Mesh(dorsalGeo, sharkDarkMat);
+  dorsal2.scale.set(0.36, 0.34, 0.8);
+  dorsal2.position.set(-0.78, 0.16, 0);
+  sharkGroup.add(dorsal2);
+
+  // Swept pectoral fins (left & right)
+  const pecShape = new Shape();
+  pecShape.moveTo(0.18, 0);
+  pecShape.quadraticCurveTo(-0.15, -0.35, -0.42, -0.58);
+  pecShape.quadraticCurveTo(-0.05, -0.25, -0.12, 0);
+  pecShape.closePath();
+  const pecGeo = new ExtrudeGeometry(pecShape, { depth: 0.04, bevelEnabled: false });
+  pecGeo.translate(0, 0, -0.02);
+
+  for (const s of [-1, 1]) {
+    const pec = new Mesh(pecGeo, sharkDarkMat);
+    pec.position.set(0.32, -0.16, s * 0.22);
+    pec.rotation.x = -s * 0.85;
+    sharkGroup.add(pec);
   }
+
+  // Subtle gill slits & eye glint on window-facing side
+  for (let i = 0; i < 3; i++) {
+    const gill = new Mesh(new PlaneGeometry(0.022, 0.16), sharkAccentMat);
+    gill.position.set(0.46 - i * 0.08, -0.01, 0.29);
+    gill.rotation.z = -0.18;
+    sharkGroup.add(gill);
+  }
+  const eye = new Mesh(new CircleGeometry(0.032, 10), sharkAccentMat);
+  eye.position.set(0.92, 0.05, 0.155);
+  sharkGroup.add(eye);
+
+  // Articulated tail peduncle + crescent caudal fin
+  sharkTailGroup = new Group();
+  sharkTailGroup.position.set(-0.96, 0, 0);
+
+  const peduncle = new Mesh(new ConeGeometry(0.22, 0.82, 12), sharkDarkMat);
+  peduncle.rotation.z = Math.PI / 2;
+  peduncle.scale.set(0.85, 1, 0.65);
+  peduncle.position.set(-0.34, 0, 0);
+  sharkTailGroup.add(peduncle);
+
+  const tailShape = new Shape();
+  tailShape.moveTo(0.14, 0.06);
+  tailShape.quadraticCurveTo(-0.14, 0.42, -0.46, 0.68);
+  tailShape.quadraticCurveTo(-0.22, 0.22, -0.16, 0);
+  tailShape.quadraticCurveTo(-0.22, -0.2, -0.36, -0.46);
+  tailShape.quadraticCurveTo(-0.08, -0.24, 0.14, -0.06);
+  tailShape.closePath();
+  const tailGeo = new ExtrudeGeometry(tailShape, { depth: 0.045, bevelEnabled: false });
+  tailGeo.translate(0, 0, -0.0225);
+  const caudalFin = new Mesh(tailGeo, sharkDarkMat);
+  caudalFin.position.set(-0.68, 0, 0);
+  sharkTailGroup.add(caudalFin);
+
+  sharkGroup.add(sharkTailGroup);
+  sharkGroup.scale.setScalar(1.18);
+  sharkGroup.position.set(-7.5, 2.45, BACK_Z - 1.45);
+  g.add(sharkGroup);
 
   // 5. Heavy Armored Bulkhead Wall with HUGE CHAMFERED OCTAGONAL WINDOW CUTOUT!
   const wallShape = new Shape();
@@ -422,8 +494,8 @@ const buildUnderwaterObservatoryWall = (
   return g;
 };
 
-/** Industrial lab deck with glossy ocean-reflecting puddles, trailing cables & equipment crates. */
-const buildFloorDetails = (darkSteel: ShaderMaterial, trimSteel: ShaderMaterial): Group => {
+/** Industrial lab deck. */
+const buildFloorDetails = (darkSteel: ShaderMaterial): Group => {
   const g = new Group();
   g.name = "bay-floor-details";
 
@@ -432,73 +504,6 @@ const buildFloorDetails = (darkSteel: ShaderMaterial, trimSteel: ShaderMaterial)
   floorDeck.rotation.x = -Math.PI / 2;
   floorDeck.position.set(0, FLOOR_Y, 0.2);
   g.add(floorDeck);
-
-  // Subtle glossy ocean-blue reflecting puddles on the wet metal floor (iconic detail from image!)
-  const puddleMat = makeBasic(0x42b4e6, 0.34, true);
-  const puddles: [number, number, number, number][] = [
-    [-2.5, 2.4, 0.72, 0.38],
-    [-3.6, 1.3, 0.55, 0.28],
-    [1.8, 2.1, 0.65, 0.30],
-    [3.1, 1.0, 0.48, 0.26],
-  ];
-  for (const [px, pz, sx, sz] of puddles) {
-    const p = new Mesh(new CircleGeometry(1, 20), puddleMat);
-    p.rotation.x = -Math.PI / 2;
-    p.scale.set(sx, sz, 1);
-    p.position.set(px, FLOOR_Y + 0.015, pz);
-    g.add(p);
-  }
-
-  // Heavy industrial floor cables snaking across the steel deck
-  const cableDark = makeBasic(0x121d28);
-  const cableRust = makeBasic(0x6b322d);
-  const floorCables: { pts: [number, number, number][]; mat: MeshBasicMaterial; r: number }[] = [
-    {
-      pts: [
-        [0.55, FLOOR_Y + 0.04, 1.35],
-        [0.95, FLOOR_Y + 0.03, 2.2],
-        [2.4, FLOOR_Y + 0.03, 2.6],
-        [4.5, FLOOR_Y + 0.03, 2.3],
-      ],
-      mat: cableRust,
-      r: 0.032,
-    },
-    {
-      pts: [
-        [0.75, FLOOR_Y + 0.04, 1.35],
-        [1.3, FLOOR_Y + 0.03, 2.45],
-        [3.0, FLOOR_Y + 0.03, 2.9],
-        [5.0, FLOOR_Y + 0.03, 2.7],
-      ],
-      mat: cableDark,
-      r: 0.038,
-    },
-    {
-      pts: [
-        [-0.65, FLOOR_Y + 0.04, 1.35],
-        [-1.35, FLOOR_Y + 0.03, 2.15],
-        [-2.85, FLOOR_Y + 0.03, 2.35],
-        [-4.8, FLOOR_Y + 0.03, 1.9],
-      ],
-      mat: cableDark,
-      r: 0.036,
-    },
-  ];
-  for (const fc of floorCables) {
-    const curve = new CatmullRomCurve3(fc.pts.map(([x, y, z]) => new Vector3(x, y, z)));
-    g.add(new Mesh(new TubeGeometry(curve, 22, fc.r, 7, false), fc.mat));
-  }
-
-  // Industrial equipment crates / consoles framing lower-left & lower-right foreground corners
-  const crateL = new Mesh(new BoxGeometry(1.15, 0.72, 0.95), trimSteel);
-  crateL.position.set(-4.1, FLOOR_Y + 0.36, 2.5);
-  crateL.rotation.y = 0.25;
-  g.add(crateL);
-
-  const crateR = new Mesh(new BoxGeometry(1.25, 0.88, 1.05), trimSteel);
-  crateR.position.set(4.2, FLOOR_Y + 0.44, 2.4);
-  crateR.rotation.y = -0.22;
-  g.add(crateR);
 
   return g;
 };
@@ -511,8 +516,9 @@ const init = () => {
 
   shaderMats = [];
   basicMats = [];
-  fishList = [];
   submarineGroup = null;
+  sharkGroup = null;
+  sharkTailGroup = null;
 
   roomGroup = new Group();
   roomGroup.name = "underwater-robotics-bay";
@@ -523,7 +529,7 @@ const init = () => {
   const darkSteel = createBaySteelMaterial("#121f2b", "#45637d", "#070f17", 0.42);
 
   roomGroup.add(buildUnderwaterObservatoryWall(wallSteel, darkSteel, trimSteel));
-  roomGroup.add(buildFloorDetails(darkSteel, trimSteel));
+  roomGroup.add(buildFloorDetails(darkSteel));
 
   renderTarget.scene.add(roomGroup);
   gsap.ticker.add(tick);
@@ -551,11 +557,15 @@ const tick = () => {
     submarineGroup.rotation.z = Math.cos(time * 0.85) * 0.04;
   }
 
-  // Swim background fish silhouettes peacefully
-  for (const f of fishList) {
-    const offset = Math.sin(time * f.speed + f.baseX) * f.range;
-    f.mesh.position.x = f.baseX + offset;
-    f.mesh.position.y = f.baseY + Math.sin(time * (f.speed * 2.2) + f.baseY) * 0.08;
+  // Patrol big shark gracefully across the ocean observation window
+  if (sharkGroup) {
+    const sharkCycle = (time * 0.042 + 0.25) % 1;
+    sharkGroup.position.x = -7.5 + sharkCycle * 15.0;
+    sharkGroup.position.y = 2.45 + Math.sin(time * 0.65) * 0.14;
+    sharkGroup.rotation.z = Math.cos(time * 0.65) * 0.025;
+  }
+  if (sharkTailGroup) {
+    sharkTailGroup.rotation.y = Math.sin(time * 2.6) * 0.26;
   }
 };
 
@@ -575,8 +585,9 @@ const destroy = () => {
 
   shaderMats = [];
   basicMats = [];
-  fishList = [];
   submarineGroup = null;
+  sharkGroup = null;
+  sharkTailGroup = null;
   roomGroup = null;
 };
 
