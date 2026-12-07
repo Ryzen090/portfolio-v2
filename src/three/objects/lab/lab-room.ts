@@ -250,7 +250,7 @@ const buildUnderwaterObservatoryWall = (
     [2.5, -0.18],
     [2.5, 0.22],
   ] as const) {
-    const port = new Mesh(new PlaneGeometry(0.16, 0.10), windowGlowCyan);
+    const port = new Mesh(new PlaneGeometry(0.16, 0.1), windowGlowCyan);
     port.position.set(spireX + px, py, spireZ + 0.92);
     g.add(port);
   }

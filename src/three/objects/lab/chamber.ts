@@ -8,6 +8,7 @@ import {
   Color,
   CylinderGeometry,
   DoubleSide,
+  ExtrudeGeometry,
   Group,
   LineBasicMaterial,
   LinearSRGBColorSpace,
@@ -15,7 +16,8 @@ import {
   MeshBasicMaterial,
   PlaneGeometry,
   ShaderMaterial,
-  SphereGeometry,
+  Shape,
+  TorusGeometry,
   TubeGeometry,
   Vector3,
 } from "three";
@@ -33,8 +35,6 @@ const HUB_Y = 4.28;
 const CHAMBER_SCALE = 0.9;
 const CENTER_Y = 1.75;
 
-const CYAN_GLOW = 0x4ce8ff;
-const ICE_WHITE = 0xe6fbff;
 const AMBER_GLOW = 0xffa438;
 
 type FadeMat = MeshBasicMaterial | LineBasicMaterial;
@@ -92,8 +92,21 @@ const newCanvas = (w: number, h: number) => {
 // ---------------------------------------------------------------------------
 // Self-lit Industrial Robotics Bay Metal Shader (catches ocean-cyan backlight!)
 // ---------------------------------------------------------------------------
-const createRigMetalMaterial = (variant: "steel" | "dark" | "joint" | "rust"): ShaderMaterial => {
-  const presets = {
+type RigMetalVariant = "steel" | "dark" | "joint" | "rust" | "whiteArm" | "obsidian" | "copper";
+
+const createRigMetalMaterial = (variant: RigMetalVariant): ShaderMaterial => {
+  const presets: Record<
+    RigMetalVariant,
+    {
+      base: Color;
+      highlight: Color;
+      shadow: Color;
+      rim: Color;
+      specPower: number;
+      specStr: number;
+      rimStr: number;
+    }
+  > = {
     steel: {
       base: new Color("#33485b"),
       highlight: new Color("#84a8c4"),
@@ -130,20 +143,48 @@ const createRigMetalMaterial = (variant: "steel" | "dark" | "joint" | "rust"): S
       specStr: 0.25,
       rimStr: 0.32,
     },
-  }[variant];
+    whiteArm: {
+      base: new Color("#dde4ec"),
+      highlight: new Color("#ffffff"),
+      shadow: new Color("#798b9d"),
+      rim: new Color("#6cd4ff"),
+      specPower: 38.0,
+      specStr: 0.5,
+      rimStr: 0.32,
+    },
+    obsidian: {
+      base: new Color("#181d24"),
+      highlight: new Color("#566270"),
+      shadow: new Color("#07090c"),
+      rim: new Color("#42bfe8"),
+      specPower: 40.0,
+      specStr: 0.56,
+      rimStr: 0.36,
+    },
+    copper: {
+      base: new Color("#c97a3c"),
+      highlight: new Color("#ffd49e"),
+      shadow: new Color("#4a230d"),
+      rim: new Color("#ffb266"),
+      specPower: 54.0,
+      specStr: 0.8,
+      rimStr: 0.42,
+    },
+  };
+  const preset = presets[variant];
 
   const m = new ShaderMaterial({
     transparent: true,
     uniforms: {
       uTime: { value: 0 },
       uOpacity: { value: 0 },
-      uBase: { value: presets.base },
-      uHighlight: { value: presets.highlight },
-      uShadow: { value: presets.shadow },
-      uRim: { value: presets.rim },
-      uSpecPower: { value: presets.specPower },
-      uSpecStr: { value: presets.specStr },
-      uRimStr: { value: presets.rimStr },
+      uBase: { value: preset.base },
+      uHighlight: { value: preset.highlight },
+      uShadow: { value: preset.shadow },
+      uRim: { value: preset.rim },
+      uSpecPower: { value: preset.specPower },
+      uSpecStr: { value: preset.specStr },
+      uRimStr: { value: preset.rimStr },
     },
     vertexShader: /* glsl */ `
       varying vec3 vN;
@@ -246,13 +287,7 @@ const getPadGlowTexture = (): CanvasTexture => {
 // ---------------------------------------------------------------------------
 
 /** Front platform strip: central cyan segmented equalizer bar + colored status LEDs (from image!). */
-const drawPlatformFrontPanel = (
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  t: number,
-  progress: number,
-) => {
+const drawPlatformFrontPanel = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number, progress: number) => {
   ctx.fillStyle = "#0e1924";
   ctx.fillRect(0, 0, w, h);
 
@@ -302,13 +337,7 @@ const drawPlatformFrontPanel = (
 };
 
 /** Rear vertical diagnostic backboard right behind the avatar (with left/right vertical LED columns!). */
-const drawBackboardHud = (
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  t: number,
-  progress: number,
-) => {
+const drawBackboardHud = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number, progress: number) => {
   ctx.fillStyle = "#101c28";
   ctx.fillRect(0, 0, w, h);
 
@@ -348,11 +377,7 @@ const drawBackboardHud = (
 // ---------------------------------------------------------------------------
 
 /** Heavy chamfered square steel platform stand with front equalizer console. */
-const createAssemblyPlatform = (
-  steel: ShaderMaterial,
-  dark: ShaderMaterial,
-  joint: ShaderMaterial,
-): Group => {
+const createAssemblyPlatform = (steel: ShaderMaterial, dark: ShaderMaterial, joint: ShaderMaterial): Group => {
   const g = new Group();
   g.name = "assembly-platform";
 
@@ -429,7 +454,7 @@ const createDiagnosticBackboard = (steel: ShaderMaterial, dark: ShaderMaterial, 
   // Corner mounting brackets
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
-      const cap = new Mesh(new BoxGeometry(0.18, 0.18, 0.20), joint);
+      const cap = new Mesh(new BoxGeometry(0.18, 0.18, 0.2), joint);
       cap.position.set(sx * 0.94, boardY + sy * 0.76, boardZ);
       cap.renderOrder = 22;
       g.add(cap);
@@ -448,7 +473,7 @@ const createDiagnosticBackboard = (steel: ShaderMaterial, dark: ShaderMaterial, 
   }
 
   const boardMat = trackFade(new MeshBasicMaterial({ map: boardTex, transparent: true }), 0.96);
-  const boardFace = new Mesh(new PlaneGeometry(1.80, 1.44), boardMat);
+  const boardFace = new Mesh(new PlaneGeometry(1.8, 1.44), boardMat);
   boardFace.position.set(0, boardY, boardZ + 0.088);
   boardFace.renderOrder = 23;
   g.add(boardFace);
@@ -509,7 +534,7 @@ const createOverheadGantryHub = (steel: ShaderMaterial, dark: ShaderMaterial, jo
   // 5 heavy dark vertical umbilical cables dropping cleanly from overhead hub behind the avatar!
   const cableOffsets = [-0.46, -0.24, 0.0, 0.24, 0.46];
   cableOffsets.forEach((cx, idx) => {
-    const cz = -0.58 - (idx % 2) * 0.10;
+    const cz = -0.58 - (idx % 2) * 0.1;
     const curve = new CatmullRomCurve3([
       new Vector3(cx * 0.85, HUB_Y - 0.08, cz),
       new Vector3(cx, HUB_Y - 0.85, cz - 0.04),
@@ -524,276 +549,407 @@ const createOverheadGantryHub = (steel: ShaderMaterial, dark: ShaderMaterial, jo
   return g;
 };
 
-/** Helper to build a crisp circular mechanical robotic joint housing. */
-const createPivotJoint = (radius: number, width: number, jointMat: ShaderMaterial, darkMat: ShaderMaterial): Group => {
+/** Helper to build an AUREON-style rotary joint hub with copper-bronze bezel & upright white chevron cap. */
+const createAureonJointHub = (
+  radius: number,
+  width: number,
+  obsidianMat: ShaderMaterial,
+  copperMat: ShaderMaterial,
+  chevronMat: MeshBasicMaterial,
+  invertChevron = false,
+): Group => {
   const j = new Group();
-  const drum = new Mesh(new CylinderGeometry(radius, radius, width, 20), jointMat);
+
+  // Inner black rotary housing
+  const drum = new Mesh(new CylinderGeometry(radius, radius, width, 28), obsidianMat);
   drum.rotation.x = Math.PI / 2;
   drum.renderOrder = 25;
   j.add(drum);
 
-  const cap = new Mesh(new CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.04, 16), darkMat);
+  // Brushed copper-bronze accent bezel rings on front & back faces
+  for (const zSign of [-1, 1]) {
+    const ring = new Mesh(new TorusGeometry(radius * 0.72, radius * 0.085, 10, 28), copperMat);
+    ring.position.z = zSign * (width * 0.5 + 0.005);
+    ring.renderOrder = 26;
+    j.add(ring);
+  }
+
+  // Prominent circular obsidian side hub cap
+  const cap = new Mesh(new CylinderGeometry(radius * 0.68, radius * 0.7, width + 0.05, 24), obsidianMat);
   cap.rotation.x = Math.PI / 2;
   cap.renderOrder = 26;
   j.add(cap);
 
+  // Crisp white '^' chevron emblem on the front hub cap (kept upright even on ceiling-mounted arms)
+  const chevGroup = new Group();
+  chevGroup.position.z = width * 0.5 + 0.032;
+  if (invertChevron) chevGroup.rotation.z = Math.PI;
+
+  const barLen = radius * 0.42;
+  const barThick = radius * 0.075;
+  for (const cs of [-1, 1]) {
+    const bar = new Mesh(new BoxGeometry(barThick, barLen, 0.012), chevronMat);
+    bar.position.set(cs * barLen * 0.22, 0, 0);
+    bar.rotation.z = cs * 0.52;
+    bar.renderOrder = 27;
+    chevGroup.add(bar);
+  }
+  j.add(chevGroup);
+
   return j;
 };
 
+/** Helper to build a sleek beveled AUREON tapered armor fairing along +Y in local boom space. */
+const createBeveledBoomFairing = (
+  bottomHalfW: number,
+  topHalfW: number,
+  yStart: number,
+  yEnd: number,
+  depth: number,
+  mat: ShaderMaterial,
+): Mesh => {
+  const shape = new Shape();
+  shape.moveTo(-bottomHalfW, yStart);
+  shape.lineTo(bottomHalfW, yStart);
+  shape.quadraticCurveTo(bottomHalfW * 0.92, (yStart + yEnd) * 0.5, topHalfW, yEnd);
+  shape.lineTo(-topHalfW, yEnd);
+  shape.quadraticCurveTo(-bottomHalfW * 0.92, (yStart + yEnd) * 0.5, -bottomHalfW, yStart);
+  shape.closePath();
+
+  const geo = new ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.032,
+    bevelSize: 0.024,
+    bevelSegments: 3,
+    curveSegments: 12,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  const mesh = new Mesh(geo, mat);
+  mesh.renderOrder = 24;
+  return mesh;
+};
+
+/** Helper to build a curved pearl-white extruded shroud wrapping the outer bend of an elbow joint. */
+const createAureonElbowShroud = (
+  innerR: number,
+  outerR: number,
+  depth: number,
+  arcStart: number,
+  arcEnd: number,
+  whiteArm: ShaderMaterial,
+): Mesh => {
+  const shroudShape = new Shape();
+  shroudShape.absarc(0, 0, outerR, arcStart, arcEnd, false);
+  shroudShape.absarc(0, 0, innerR, arcEnd, arcStart, true);
+  shroudShape.closePath();
+  const shroudGeo = new ExtrudeGeometry(shroudShape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.016,
+    bevelSize: 0.014,
+    bevelSegments: 2,
+    curveSegments: 20,
+  });
+  shroudGeo.translate(0, 0, -depth * 0.5);
+  const mesh = new Mesh(shroudGeo, whiteArm);
+  mesh.renderOrder = 24;
+  return mesh;
+};
+
 /**
- * Builds the 2 UPPER OVERHEAD HYDRAULIC PROBE ARMS descending from vertical steel gantry columns
- * on the left & right and aiming precision probe tips toward the avatar's shoulders!
+ * Builds a single AUREON X9 6-axis articulated robotic arm in local upright space
+ * (pedestal base around y=0, reaching inward along sideSign = -1 | +1).
+ * Both the 2 lower floor arms and 2 upper ceiling-mounted arms share this exact assembly!
  */
-const createUpperRoboticArms = (steel: ShaderMaterial, dark: ShaderMaterial, joint: ShaderMaterial): Group => {
+const createAureonRoboticArm = (
+  sideSign: number,
+  whiteArm: ShaderMaterial,
+  obsidian: ShaderMaterial,
+  copper: ShaderMaterial,
+  amberGlowMat: MeshBasicMaterial,
+  chevronMat: MeshBasicMaterial,
+  invertChevron: boolean,
+  phaseOffset: number,
+): Group => {
+  const arm = new Group();
+
+  // 1. Stepped circular pedestal base (obsidian foot + white cylinder + glowing amber neck seam)
+  const footBottom = new Mesh(new CylinderGeometry(0.47, 0.5, 0.07, 32), obsidian);
+  footBottom.position.set(0, -0.24, 0);
+  footBottom.renderOrder = 22;
+  arm.add(footBottom);
+
+  const footMid = new Mesh(new CylinderGeometry(0.43, 0.46, 0.05, 32), obsidian);
+  footMid.position.set(0, -0.18, 0);
+  footMid.renderOrder = 22;
+  arm.add(footMid);
+
+  const baseDrum = new Mesh(new CylinderGeometry(0.41, 0.42, 0.22, 32), whiteArm);
+  baseDrum.position.set(0, -0.05, 0);
+  baseDrum.renderOrder = 23;
+  arm.add(baseDrum);
+
+  for (const side of [-1, 1]) {
+    const sideRecess = new Mesh(new BoxGeometry(0.06, 0.13, 0.14), obsidian);
+    sideRecess.position.set(side * 0.4, -0.05, 0);
+    sideRecess.renderOrder = 24;
+    arm.add(sideRecess);
+  }
+
+  const baseLed = new Mesh(new BoxGeometry(0.022, 0.11, 0.02), amberGlowMat);
+  baseLed.position.set(sideSign * 0.14, -0.05, 0.415);
+  baseLed.renderOrder = 26;
+  arm.add(baseLed);
+
+  const baseAmberRing = new Mesh(new CylinderGeometry(0.35, 0.37, 0.028, 32), amberGlowMat);
+  baseAmberRing.position.set(0, 0.075, 0);
+  baseAmberRing.renderOrder = 26;
+  arm.add(baseAmberRing);
+
+  const baseCopperRing = new Mesh(new CylinderGeometry(0.32, 0.34, 0.036, 32), copper);
+  baseCopperRing.position.set(0, 0.105, 0);
+  baseCopperRing.renderOrder = 24;
+  arm.add(baseCopperRing);
+
+  const turretCollar = new Mesh(new CylinderGeometry(0.24, 0.31, 0.15, 28), whiteArm);
+  turretCollar.position.set(0, 0.195, 0);
+  turretCollar.renderOrder = 23;
+  arm.add(turretCollar);
+
+  // 2. Shoulder Pivot (Axis 2) with twin white cheek brackets & AUREON rotary hub
+  const shoulder = new Group();
+  shoulder.position.set(0, 0.44, 0);
+  shoulder.add(createAureonJointHub(0.24, 0.36, obsidian, copper, chevronMat, invertChevron));
+
+  for (const zSide of [-1, 1]) {
+    const cheek = new Mesh(new CylinderGeometry(0.22, 0.25, 0.08, 24), whiteArm);
+    cheek.rotation.x = Math.PI / 2;
+    cheek.position.set(-sideSign * 0.04, -0.02, zSide * 0.14);
+    cheek.renderOrder = 24;
+    shoulder.add(cheek);
+  }
+
+  // 3. Lower Boom (beveled white tapered fairing + obsidian structural channel + outer braided cable)
+  const lowerLen = 1.44;
+  const lowerBaseAngle = -sideSign * 0.36;
+  const lowerBoom = new Group();
+  lowerBoom.rotation.z = lowerBaseAngle;
+
+  lowerBoom.add(createBeveledBoomFairing(0.16, 0.115, 0.14, lowerLen - 0.12, 0.24, whiteArm));
+
+  const lowerChannel = new Mesh(new BoxGeometry(0.085, lowerLen * 0.68, 0.28), obsidian);
+  lowerChannel.position.set(-sideSign * 0.06, lowerLen * 0.48, 0);
+  lowerChannel.renderOrder = 25;
+  lowerBoom.add(lowerChannel);
+
+  const lowerCableCurve = new CatmullRomCurve3([
+    new Vector3(sideSign * 0.14, 0.14, 0.04),
+    new Vector3(sideSign * 0.24, lowerLen * 0.46, 0.06),
+    new Vector3(sideSign * 0.2, lowerLen * 0.86, 0.04),
+    new Vector3(sideSign * 0.08, lowerLen - 0.04, 0.02),
+  ]);
+  const lowerCable = new Mesh(new TubeGeometry(lowerCableCurve, 16, 0.023, 8, false), obsidian);
+  lowerCable.renderOrder = 25;
+  lowerBoom.add(lowerCable);
+
+  // 4. Elbow Rotary Joint (Axis 3)
+  const elbow = new Group();
+  elbow.position.set(0, lowerLen, 0);
+  elbow.add(createAureonJointHub(0.21, 0.33, obsidian, copper, chevronMat, invertChevron));
+
+  const arcStart = sideSign > 0 ? -Math.PI * 0.28 : Math.PI * 0.22;
+  const arcEnd = sideSign > 0 ? Math.PI * 0.78 : Math.PI * 1.28;
+  elbow.add(createAureonElbowShroud(0.195, 0.24, 0.26, arcStart, arcEnd, whiteArm));
+
+  // 5. Upper Forearm (beveled white tapered casing + obsidian groove + curved conduit)
+  const upperLen = 0.88;
+  const upperBaseAngle = sideSign * 1.54;
+  const upperBoom = new Group();
+  upperBoom.rotation.z = upperBaseAngle;
+
+  upperBoom.add(createBeveledBoomFairing(0.135, 0.095, 0.08, upperLen * 0.82, 0.21, whiteArm));
+
+  const forearmGroove = new Mesh(new BoxGeometry(0.055, upperLen * 0.58, 0.25), obsidian);
+  forearmGroove.position.set(-sideSign * 0.055, upperLen * 0.44, 0);
+  forearmGroove.renderOrder = 25;
+  upperBoom.add(forearmGroove);
+
+  const upperCableCurve = new CatmullRomCurve3([
+    new Vector3(-sideSign * 0.12, 0.04, 0.02),
+    new Vector3(-sideSign * 0.17, upperLen * 0.35, 0.04),
+    new Vector3(-sideSign * 0.11, upperLen * 0.74, 0.02),
+  ]);
+  const upperCable = new Mesh(new TubeGeometry(upperCableCurve, 12, 0.019, 7, false), obsidian);
+  upperCable.renderOrder = 25;
+  upperBoom.add(upperCable);
+
+  // 6. Stepped Multi-Ring Wrist Actuator + Copper Hydraulic Loop
+  const wristCollarBlack = new Mesh(new CylinderGeometry(0.115, 0.12, 0.06, 20), obsidian);
+  wristCollarBlack.position.y = upperLen * 0.85;
+  wristCollarBlack.renderOrder = 25;
+  upperBoom.add(wristCollarBlack);
+
+  const wristRingCopper1 = new Mesh(new CylinderGeometry(0.124, 0.124, 0.032, 22), copper);
+  wristRingCopper1.position.y = upperLen * 0.905;
+  wristRingCopper1.renderOrder = 26;
+  upperBoom.add(wristRingCopper1);
+
+  const wristNeckBlack = new Mesh(new CylinderGeometry(0.098, 0.105, 0.08, 20), obsidian);
+  wristNeckBlack.position.y = upperLen * 0.965;
+  wristNeckBlack.renderOrder = 25;
+  upperBoom.add(wristNeckBlack);
+
+  const wristRingCopper2 = new Mesh(new CylinderGeometry(0.11, 0.11, 0.026, 20), copper);
+  wristRingCopper2.position.y = upperLen * 1.02;
+  wristRingCopper2.renderOrder = 26;
+  upperBoom.add(wristRingCopper2);
+
+  const copperLoopCurve = new CatmullRomCurve3([
+    new Vector3(sideSign * 0.11, upperLen * 0.64, 0.03),
+    new Vector3(sideSign * 0.19, upperLen * 0.84, 0.04),
+    new Vector3(sideSign * 0.17, upperLen * 1.02, 0.03),
+    new Vector3(sideSign * 0.09, upperLen * 1.12, 0.02),
+  ]);
+  const copperLoop = new Mesh(new TubeGeometry(copperLoopCurve, 14, 0.017, 8, false), copper);
+  copperLoop.renderOrder = 26;
+  upperBoom.add(copperLoop);
+
+  const wrist = new Group();
+  wrist.position.set(0, upperLen * 1.08, 0);
+
+  const wristBlock = new Mesh(new BoxGeometry(0.16, 0.12, 0.17), whiteArm);
+  wristBlock.renderOrder = 25;
+  wrist.add(wristBlock);
+
+  const wristSidePin = new Mesh(new CylinderGeometry(0.032, 0.032, 0.19, 12), copper);
+  wristSidePin.rotation.x = Math.PI / 2;
+  wristSidePin.renderOrder = 26;
+  wrist.add(wristSidePin);
+
+  // 7. Articulated Multi-Link Obsidian Precision Gripper Jaws
+  for (const ps of [-1, 1]) {
+    const claw = new Group();
+    claw.position.set(ps * 0.055, 0.06, 0);
+    const baseAngle = -ps * 0.34;
+    claw.rotation.z = baseAngle;
+
+    for (const pz of [-0.028, 0.028]) {
+      const link1 = new Mesh(new BoxGeometry(0.036, 0.16, 0.022), obsidian);
+      link1.position.set(0, 0.08, pz);
+      link1.renderOrder = 25;
+      claw.add(link1);
+    }
+
+    const midJoint = new Mesh(new CylinderGeometry(0.022, 0.022, 0.09, 10), copper);
+    midJoint.rotation.x = Math.PI / 2;
+    midJoint.position.y = 0.16;
+    midJoint.renderOrder = 26;
+    claw.add(midJoint);
+
+    const finger = new Mesh(new BoxGeometry(0.034, 0.14, 0.068), obsidian);
+    finger.position.set(-ps * 0.038, 0.21, 0);
+    finger.rotation.z = ps * 0.56;
+    finger.renderOrder = 25;
+    claw.add(finger);
+
+    const padTip = new Mesh(new BoxGeometry(0.026, 0.065, 0.062), obsidian);
+    padTip.position.set(-ps * 0.088, 0.265, 0);
+    padTip.rotation.z = ps * 0.22;
+    padTip.renderOrder = 25;
+    claw.add(padTip);
+
+    wrist.add(claw);
+    animatedJoints.push({
+      group: claw,
+      axis: "z",
+      baseAngle,
+      amp: ps * 0.08,
+      speed: 1.4,
+      phase: (sideSign > 0 ? 0.5 : 2.1) + phaseOffset,
+    });
+  }
+
+  upperBoom.add(wrist);
+  elbow.add(upperBoom);
+  lowerBoom.add(elbow);
+  shoulder.add(lowerBoom);
+  arm.add(shoulder);
+
+  animatedJoints.push({
+    group: lowerBoom,
+    axis: "z",
+    baseAngle: lowerBaseAngle,
+    amp: 0.032,
+    speed: 0.72,
+    phase: (sideSign > 0 ? 0.3 : 2.4) + phaseOffset,
+  });
+  animatedJoints.push({
+    group: upperBoom,
+    axis: "z",
+    baseAngle: upperBaseAngle,
+    amp: 0.052,
+    speed: 1.05,
+    phase: (sideSign > 0 ? 1.1 : 3.2) + phaseOffset,
+  });
+
+  return arm;
+};
+
+/**
+ * Builds the 2 UPPER OVERHEAD ARTICULATED AUREON X9 ROBOTIC ARMS mounted inverted
+ * on ceiling gantry columns, mirroring the lower arms consistently.
+ */
+const createUpperRoboticArms = (
+  whiteArm: ShaderMaterial,
+  obsidian: ShaderMaterial,
+  copper: ShaderMaterial,
+  amberGlowMat: MeshBasicMaterial,
+  chevronMat: MeshBasicMaterial,
+): Group => {
   const g = new Group();
   g.name = "upper-robotic-arms";
 
-  const tipGlowMat = glowMat(CYAN_GLOW, 0.95);
-  const tipCoreMat = glowMat(ICE_WHITE, 1.0);
-
   for (const s of [-1, 1]) {
-    // Heavy vertical overhead gantry column descending from ceiling
     const colX = s * 1.96;
-    const column = new Mesh(new CylinderGeometry(0.18, 0.21, 3.0, 16), steel);
-    column.position.set(colX, 4.95, -0.18);
-    column.renderOrder = 24;
+    const colZ = -0.14;
+    const mountY = 4.72;
+
+    // White overhead cylindrical mounting column from ceiling down to pedestal base
+    const column = new Mesh(new CylinderGeometry(0.24, 0.36, 2.0, 28), whiteArm);
+    column.position.set(colX, mountY + 1.18, colZ);
+    column.renderOrder = 22;
     g.add(column);
 
-    const collar = new Mesh(new BoxGeometry(0.46, 0.56, 0.44), dark);
-    collar.position.set(colX, 3.95, -0.18);
-    collar.renderOrder = 24;
-    g.add(collar);
-
-    // Upper shoulder pivot housing at bottom of gantry column
-    const shoulder = new Group();
-    shoulder.position.set(colX, 3.22, -0.14);
-    shoulder.add(createPivotJoint(0.20, 0.34, joint, dark));
-
-    // Upper angled hydraulic boom reaching inward-upward then curving toward elbow
-    const boomLen = 1.05;
-    const boomAngle = s * (Math.PI * 0.62); // angles inward toward avatar
-    const boomGroup = new Group();
-    boomGroup.rotation.z = boomAngle;
-
-    const boomMain = new Mesh(new BoxGeometry(0.16, boomLen, 0.18), steel);
-    boomMain.position.y = boomLen * 0.5;
-    boomMain.renderOrder = 24;
-    boomGroup.add(boomMain);
-
-    // Parallel chrome hydraulic piston rod
-    const piston = new Mesh(new CylinderGeometry(0.036, 0.036, boomLen * 0.85, 10), joint);
-    piston.position.set(-s * 0.11, boomLen * 0.48, 0.04);
-    piston.renderOrder = 25;
-    boomGroup.add(piston);
-
-    // Elbow pivot at tip of upper boom
-    const elbow = new Group();
-    elbow.position.set(0, boomLen, 0);
-    elbow.add(createPivotJoint(0.15, 0.28, joint, dark));
-
-    // Forearm precision laser/probe assembly angling down toward the avatar's shoulder
-    const forearm = new Group();
-    const forearmBaseAngle = s * 0.92;
-    forearm.rotation.z = forearmBaseAngle;
-
-    const forearmShaft = new Mesh(new CylinderGeometry(0.065, 0.10, 0.72, 12), steel);
-    forearmShaft.position.y = 0.36;
-    forearmShaft.renderOrder = 25;
-    forearm.add(forearmShaft);
-
-    // Tapered probe nozzle tip
-    const nozzle = new Mesh(new CylinderGeometry(0.018, 0.052, 0.26, 10), dark);
-    nozzle.position.y = 0.84;
-    nozzle.renderOrder = 25;
-    forearm.add(nozzle);
-
-    // Tiny pulsing cyan emitter core at the precision tip
-    const tipCore = new Mesh(new SphereGeometry(0.032, 10, 8), tipCoreMat);
-    tipCore.position.y = 0.98;
-    tipCore.renderOrder = 27;
-    forearm.add(tipCore);
-
-    const tipHalo = new Mesh(new SphereGeometry(0.075, 10, 8), tipGlowMat);
-    tipHalo.position.y = 0.98;
-    tipHalo.renderOrder = 26;
-    forearm.add(tipHalo);
-
-    elbow.add(forearm);
-    boomGroup.add(elbow);
-    shoulder.add(boomGroup);
-    g.add(shoulder);
-
-    // Register subtle smooth mechanical micro-articulation
-    animatedJoints.push({
-      group: boomGroup,
-      axis: "z",
-      baseAngle: boomAngle,
-      amp: 0.045,
-      speed: 0.9,
-      phase: s > 0 ? 0.0 : 1.7,
-    });
-    animatedJoints.push({
-      group: forearm,
-      axis: "z",
-      baseAngle: forearmBaseAngle,
-      amp: 0.065,
-      speed: 1.25,
-      phase: s > 0 ? 0.8 : 2.6,
-    });
-
-    // Flex power cable looping cleanly from gantry column down to elbow
-    const cableCurve = new CatmullRomCurve3([
-      new Vector3(colX + s * 0.12, 3.85, -0.05),
-      new Vector3(colX + s * 0.34, 3.25, 0.08),
-      new Vector3(colX - s * 0.10, 2.75, 0.06),
-      new Vector3(colX - s * 0.52, 3.10, -0.06),
-    ]);
-    const flexCable = new Mesh(new TubeGeometry(cableCurve, 18, 0.024, 7, false), dark);
-    flexCable.renderOrder = 23;
-    g.add(flexCable);
+    // Inverted AUREON X9 arm (rotation.z = PI keeps +Z front facing camera while bending outward & inward!)
+    const arm = createAureonRoboticArm(-s, whiteArm, obsidian, copper, amberGlowMat, chevronMat, true, 1.3);
+    arm.position.set(colX, mountY, colZ);
+    arm.rotation.z = Math.PI;
+    arm.scale.setScalar(0.8);
+    g.add(arm);
   }
 
   return g;
 };
 
 /**
- * Builds the 2 LOWER HEAVY FLOOR-MOUNTED ROBOTIC GRIPPER ARMS bolted onto swivel turrets
- * on left & right of the platform, with hydraulic hoses and dual-prong mechanical claws!
+ * Builds the 2 LOWER FLOOR-MOUNTED ARTICULATED AUREON X9 ROBOTIC ARMS
+ * on left & right of the platform.
  */
 const createLowerRoboticArms = (
-  steel: ShaderMaterial,
-  dark: ShaderMaterial,
-  joint: ShaderMaterial,
-  rust: ShaderMaterial,
+  whiteArm: ShaderMaterial,
+  obsidian: ShaderMaterial,
+  copper: ShaderMaterial,
+  amberGlowMat: MeshBasicMaterial,
+  chevronMat: MeshBasicMaterial,
 ): Group => {
   const g = new Group();
   g.name = "lower-robotic-arms";
 
   for (const s of [-1, 1]) {
-    const baseX = s * 1.88;
-    const baseZ = 0.12;
-
-    // Heavy cylindrical floor turret base
-    const turretFoot = new Mesh(new CylinderGeometry(0.42, 0.48, 0.24, 24), dark);
-    turretFoot.position.set(baseX, FLOOR_Y - 0.16, baseZ);
-    turretFoot.renderOrder = 22;
-    g.add(turretFoot);
-
-    const turretNeck = new Mesh(new CylinderGeometry(0.32, 0.38, 0.36, 20), steel);
-    turretNeck.position.set(baseX, FLOOR_Y + 0.14, baseZ);
-    turretNeck.renderOrder = 23;
-    g.add(turretNeck);
-
-    // Lower swivel shoulder pivot
-    const shoulder = new Group();
-    shoulder.position.set(baseX, FLOOR_Y + 0.46, baseZ);
-    shoulder.add(createPivotJoint(0.24, 0.38, joint, dark));
-
-    // Heavy lower boom angling up & outward slightly to dramatic mechanical elbow
-    const lowerLen = 1.48;
-    const lowerBaseAngle = -s * 0.30;
-    const lowerBoom = new Group();
-    lowerBoom.rotation.z = lowerBaseAngle;
-
-    const beamA = new Mesh(new BoxGeometry(0.24, lowerLen, 0.26), steel);
-    beamA.position.y = lowerLen * 0.5;
-    beamA.renderOrder = 24;
-    lowerBoom.add(beamA);
-
-    // Recessed dark mechanical armor plate & chrome hydraulic piston along lower boom
-    const plate = new Mesh(new BoxGeometry(0.14, lowerLen * 0.72, 0.30), dark);
-    plate.position.set(s * 0.04, lowerLen * 0.5, 0);
-    plate.renderOrder = 25;
-    lowerBoom.add(plate);
-
-    const piston = new Mesh(new CylinderGeometry(0.044, 0.044, lowerLen * 0.78, 10), joint);
-    piston.position.set(-s * 0.17, lowerLen * 0.46, 0.04);
-    piston.renderOrder = 25;
-    lowerBoom.add(piston);
-
-    // Red-rust curved hydraulic hose hugging the outer edge of the lower boom (matching image!)
-    const hoseCurve = new CatmullRomCurve3([
-      new Vector3(s * 0.12, 0.12, 0.10),
-      new Vector3(s * 0.28, lowerLen * 0.45, 0.14),
-      new Vector3(s * 0.22, lowerLen * 0.85, 0.10),
-      new Vector3(s * 0.08, lowerLen, 0.04),
-    ]);
-    const hose = new Mesh(new TubeGeometry(hoseCurve, 14, 0.026, 7, false), rust);
-    hose.renderOrder = 25;
-    lowerBoom.add(hose);
-
-    // Heavy mechanical elbow pivot
-    const elbow = new Group();
-    elbow.position.set(0, lowerLen, 0);
-    elbow.add(createPivotJoint(0.20, 0.34, joint, dark));
-
-    // Upper forearm boom angling sharply inward toward avatar's forearm
-    const upperLen = 1.05;
-    const upperBaseAngle = s * 1.48;
-    const upperBoom = new Group();
-    upperBoom.rotation.z = upperBaseAngle;
-
-    const forearmMesh = new Mesh(new BoxGeometry(0.18, upperLen, 0.20), steel);
-    forearmMesh.position.y = upperLen * 0.5;
-    forearmMesh.renderOrder = 24;
-    upperBoom.add(forearmMesh);
-
-    const wrist = new Group();
-    wrist.position.set(0, upperLen, 0);
-    wrist.add(createPivotJoint(0.11, 0.20, joint, dark));
-
-    // Articulated dual-prong mechanical gripper claws!
-    for (const ps of [-1, 1]) {
-      const claw = new Group();
-      claw.position.set(ps * 0.06, 0.08, 0);
-      const baseAngle = -ps * 0.26;
-      claw.rotation.z = baseAngle;
-
-      const prong1 = new Mesh(new BoxGeometry(0.045, 0.22, 0.06), joint);
-      prong1.position.y = 0.11;
-      prong1.renderOrder = 25;
-      claw.add(prong1);
-
-      const prongTip = new Mesh(new BoxGeometry(0.035, 0.16, 0.05), dark);
-      prongTip.position.set(-ps * 0.04, 0.25, 0);
-      prongTip.rotation.z = ps * 0.45;
-      prongTip.renderOrder = 25;
-      claw.add(prongTip);
-
-      wrist.add(claw);
-      animatedJoints.push({
-        group: claw,
-        axis: "z",
-        baseAngle,
-        amp: ps * 0.08,
-        speed: 1.4,
-        phase: s > 0 ? 0.5 : 2.1,
-      });
-    }
-
-    upperBoom.add(wrist);
-    elbow.add(upperBoom);
-    lowerBoom.add(elbow);
-    shoulder.add(lowerBoom);
-    g.add(shoulder);
-
-    // Register smooth subtle robotic arm breathing / micro-calibration
-    animatedJoints.push({
-      group: lowerBoom,
-      axis: "z",
-      baseAngle: lowerBaseAngle,
-      amp: 0.032,
-      speed: 0.72,
-      phase: s > 0 ? 0.3 : 2.4,
-    });
-    animatedJoints.push({
-      group: upperBoom,
-      axis: "z",
-      baseAngle: upperBaseAngle,
-      amp: 0.052,
-      speed: 1.05,
-      phase: s > 0 ? 1.1 : 3.2,
-    });
+    const arm = createAureonRoboticArm(s, whiteArm, obsidian, copper, amberGlowMat, chevronMat, false, 0);
+    arm.position.set(s * 1.9, FLOOR_Y, 0.12);
+    g.add(arm);
   }
 
   return g;
@@ -821,13 +977,18 @@ const init = (_parentGroup?: Group) => {
   const steel = createRigMetalMaterial("steel");
   const dark = createRigMetalMaterial("dark");
   const joint = createRigMetalMaterial("joint");
-  const rust = createRigMetalMaterial("rust");
+  const whiteArm = createRigMetalMaterial("whiteArm");
+  const obsidian = createRigMetalMaterial("obsidian");
+  const copper = createRigMetalMaterial("copper");
+
+  const amberGlowMat = glowMat(AMBER_GLOW, 0.92);
+  const chevronMat = trackFade(new MeshBasicMaterial({ color: 0xeff6ff, transparent: true }), 0.96);
 
   rootGroup.add(createAssemblyPlatform(steel, dark, joint));
   rootGroup.add(createDiagnosticBackboard(steel, dark, joint));
   rootGroup.add(createOverheadGantryHub(steel, dark, joint));
-  rootGroup.add(createUpperRoboticArms(steel, dark, joint));
-  rootGroup.add(createLowerRoboticArms(steel, dark, joint, rust));
+  rootGroup.add(createUpperRoboticArms(whiteArm, obsidian, copper, amberGlowMat, chevronMat));
+  rootGroup.add(createLowerRoboticArms(whiteArm, obsidian, copper, amberGlowMat, chevronMat));
 
   // Render inside renderTarget.scene so the About portal (darkPlane) cleanly masks the
   // entire hologram stand off the Hero page and depth-sorts it with the underwater lab room!
