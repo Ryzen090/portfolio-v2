@@ -36,14 +36,14 @@ const FLOOR_Y = -0.52;
 const BACK_Z = -5.2;
 
 // ---------------------------------------------------------------------------
-// Shaders: Clean Sci-Fi Laboratory Concept Art Materials + Underwater Ocean Panorama
+// Shaders: Brutalist Industrial Steel + Abyssal Trench Panorama
 // ---------------------------------------------------------------------------
 const createBaySteelMaterial = (
   baseHex: string,
   highlightHex: string,
   shadowHex: string,
-  oceanRimStr = 0.45,
-  seamStrength = 0.09,
+  oceanRimStr = 0.55,
+  seamStrength = 0.24,
 ): ShaderMaterial => {
   const m = new ShaderMaterial({
     transparent: false,
@@ -51,7 +51,7 @@ const createBaySteelMaterial = (
       uBase: { value: new Color(baseHex) },
       uHighlight: { value: new Color(highlightHex) },
       uShadow: { value: new Color(shadowHex) },
-      uFogColor: { value: new Color("#152c46") },
+      uFogColor: { value: new Color("#081421") },
       uOceanRimStr: { value: oceanRimStr },
       uSeamStrength: { value: seamStrength },
       uTime: { value: 0 },
@@ -86,33 +86,37 @@ const createBaySteelMaterial = (
         vec3 N = normalize(vNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
 
-        // Soft studio overhead lab lighting + cool cyan ocean backlight through observation window
-        vec3 oceanDir = normalize(vec3(0.0, 0.35, -0.94));
-        vec3 topDir = normalize(vec3(0.22, 0.90, 0.38));
+        // High-contrast industrial overhead rig + cold deep-sea window rim
+        vec3 oceanDir = normalize(vec3(0.0, 0.22, -0.97));
+        vec3 topDir = normalize(vec3(-0.35, 0.88, 0.32));
 
-        float wrapKey = smoothstep(-0.55, 1.0, dot(N, topDir));
-        float ndlOcean = clamp(dot(N, -oceanDir) * 0.65 + 0.35, 0.0, 1.0);
-        float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.5);
+        float steppedKey = smoothstep(-0.25, 0.85, dot(N, topDir));
+        float ndlOcean = clamp(dot(N, -oceanDir) * 0.7 + 0.3, 0.0, 1.0);
+        float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
 
-        // Subtle clean architectural panel lines
-        float seamX = smoothstep(0.975, 0.996, abs(sin(vWorldPos.x * 1.15)));
-        float seamY = smoothstep(0.975, 0.996, abs(sin(vWorldPos.y * 1.35)));
-        float seam = max(seamX, seamY) * uSeamStrength;
+        // Heavy industrial plate seams & structural weld grid
+        float plateX = smoothstep(0.955, 0.992, abs(sin(vWorldPos.x * 1.65)));
+        float plateY = smoothstep(0.955, 0.992, abs(sin(vWorldPos.y * 1.85)));
+        float seam = max(plateX, plateY) * uSeamStrength;
 
-        vec3 col = mix(uShadow, uBase, 0.35 + wrapKey * 0.65);
+        // Subtle brushed/grit micro-variation
+        float grain = 0.96 + 0.04 * sin(vWorldPos.x * 19.0 + vWorldPos.y * 14.0 + vWorldPos.z * 11.0);
 
-        // Subtle underwater caustic bounce on clean-room surfaces
-        float caustic = 0.94 + 0.06 * sin(uTime * 1.4 + vWorldPos.x * 1.1 + vWorldPos.y * 0.8);
-        vec3 oceanLight = vec3(0.28, 0.78, 0.98) * (fresnel * uOceanRimStr + ndlOcean * 0.14) * caustic;
+        vec3 col = mix(uShadow, uBase, 0.22 + steppedKey * 0.78) * grain;
 
+        // Cold abyssal cyan/steel rim light from the viewport
+        float pulse = 0.95 + 0.05 * sin(uTime * 1.1 + vWorldPos.y * 0.7);
+        vec3 oceanLight = vec3(0.16, 0.66, 0.88) * (fresnel * uOceanRimStr + ndlOcean * 0.1) * pulse;
+
+        // Sharp metallic specular highlight
         vec3 H = normalize(topDir + V);
-        float spec = pow(clamp(dot(N, H), 0.0, 1.0), 28.0) * 0.24;
+        float spec = pow(clamp(dot(N, H), 0.0, 1.0), 48.0) * 0.36;
 
         col = col * (1.0 - seam) + oceanLight + uHighlight * spec;
 
         float depth = length(vViewPos);
-        float fog = smoothstep(13.0, 29.0, depth);
-        col = mix(col, uFogColor, fog * 0.45);
+        float fog = smoothstep(12.0, 28.0, depth);
+        col = mix(col, uFogColor, fog * 0.55);
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -122,7 +126,7 @@ const createBaySteelMaterial = (
   return m;
 };
 
-/** Deep underwater ocean vista shader with sunlit rippled surface & slanting god-rays! */
+/** Deep trench panorama with moody steel-blue depth and sharp shafts of light. */
 const createOceanPanoramaMaterial = (): ShaderMaterial => {
   const m = new ShaderMaterial({
     transparent: false,
@@ -147,45 +151,44 @@ const createOceanPanoramaMaterial = (): ShaderMaterial => {
       void main() {
         vec2 uv = vUv;
 
-        // Deep abyssal teal-blue to sunlit ocean turquoise gradient
-        vec3 abyssal = vec3(0.03, 0.14, 0.25);
-        vec3 midOcean = vec3(0.07, 0.34, 0.54);
-        vec3 upperWater = vec3(0.15, 0.56, 0.78);
-        vec3 surfaceBright = vec3(0.45, 0.84, 0.96);
+        // Moody industrial trench palette: pitch navy -> cold slate teal -> pale arctic surface
+        vec3 abyssal = vec3(0.015, 0.075, 0.14);
+        vec3 midOcean = vec3(0.04, 0.22, 0.36);
+        vec3 upperWater = vec3(0.09, 0.42, 0.58);
+        vec3 surfaceBright = vec3(0.36, 0.76, 0.90);
 
-        vec3 col = mix(abyssal, midOcean, smoothstep(0.0, 0.55, uv.y));
-        col = mix(col, upperWater, smoothstep(0.48, 0.88, uv.y));
+        vec3 col = mix(abyssal, midOcean, smoothstep(0.0, 0.58, uv.y));
+        col = mix(col, upperWater, smoothstep(0.52, 0.90, uv.y));
 
-        // Rippling bright sunlit ocean surface at the very top of the window
-        float waveSurface = sin(uv.x * 24.0 + uTime * 1.4) * 0.015 + cos(uv.x * 42.0 - uTime * 1.9) * 0.008;
-        float surfaceMask = smoothstep(0.84 + waveSurface, 0.99, uv.y);
-        float causticNet = pow(0.5 + 0.5 * sin(uv.x * 36.0 + uTime * 1.2) * cos(uv.y * 55.0 - uTime * 0.9), 2.0);
-        col = mix(col, surfaceBright, surfaceMask * (0.55 + 0.45 * causticNet));
+        // Choppy cold water surface line near top
+        float waveSurface = sin(uv.x * 28.0 + uTime * 1.5) * 0.014 + cos(uv.x * 48.0 - uTime * 2.1) * 0.008;
+        float surfaceMask = smoothstep(0.86 + waveSurface, 0.995, uv.y);
+        float causticNet = pow(0.5 + 0.5 * sin(uv.x * 40.0 + uTime * 1.3) * cos(uv.y * 60.0 - uTime * 1.0), 2.2);
+        col = mix(col, surfaceBright, surfaceMask * (0.5 + 0.5 * causticNet));
 
-        // Iconic diagonal slanting underwater sun god-rays streaming down from top!
-        float slant = uv.x * 1.35 + uv.y * 0.52;
-        float ray1 = pow(0.5 + 0.5 * sin(slant * 11.0 + uTime * 0.32), 4.0);
-        float ray2 = pow(0.5 + 0.5 * sin(slant * 19.0 - uTime * 0.22 + 1.8), 5.0);
-        float ray3 = pow(0.5 + 0.5 * sin((uv.x * 1.1 - uv.y * 0.45) * 9.0 + uTime * 0.18), 4.0);
-        float rays = (ray1 * 0.55 + ray2 * 0.35 + ray3 * 0.25) * smoothstep(0.08, 0.92, uv.y);
-        col += vec3(0.24, 0.68, 0.88) * rays * 0.38;
+        // Crisp angled depth shafts
+        float slant = uv.x * 1.45 + uv.y * 0.48;
+        float ray1 = pow(0.5 + 0.5 * sin(slant * 12.0 + uTime * 0.28), 5.0);
+        float ray2 = pow(0.5 + 0.5 * sin(slant * 21.0 - uTime * 0.2 + 1.4), 6.0);
+        float rays = (ray1 * 0.6 + ray2 * 0.4) * smoothstep(0.12, 0.94, uv.y);
+        col += vec3(0.18, 0.58, 0.78) * rays * 0.32;
 
-        // Subtle drifting deep-sea plankton / tiny distant bubbles
-        vec2 grid = uv * vec2(26.0, 16.0);
-        grid.y -= uTime * 0.25;
+        // Marine snow / suspended particles
+        vec2 grid = uv * vec2(28.0, 18.0);
+        grid.y -= uTime * 0.22;
         vec2 cell = floor(grid);
         vec2 local = fract(grid) - 0.5;
         float rnd = hash(cell);
-        if (rnd > 0.78) {
+        if (rnd > 0.8) {
           float d = length(local - (vec2(hash(cell + 1.3), hash(cell + 2.7)) - 0.5) * 0.5);
-          float dotB = 1.0 - smoothstep(0.03, 0.11, d);
-          col += vec3(0.55, 0.88, 1.0) * dotB * 0.28 * smoothstep(0.1, 0.9, uv.y);
+          float dotB = 1.0 - smoothstep(0.025, 0.1, d);
+          col += vec3(0.45, 0.82, 0.95) * dotB * 0.24 * smoothstep(0.1, 0.9, uv.y);
         }
 
-        // Soft glass edge vignette around window border
-        float edgeX = smoothstep(0.0, 0.08, uv.x) * smoothstep(1.0, 0.92, uv.x);
-        float edgeY = smoothstep(0.0, 0.10, uv.y) * smoothstep(1.0, 0.94, uv.y);
-        col *= 0.72 + 0.28 * (edgeX * edgeY);
+        // Heavy recessed glass vignette
+        float edgeX = smoothstep(0.0, 0.09, uv.x) * smoothstep(1.0, 0.91, uv.x);
+        float edgeY = smoothstep(0.0, 0.11, uv.y) * smoothstep(1.0, 0.93, uv.y);
+        col *= 0.62 + 0.38 * (edgeX * edgeY);
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -209,10 +212,10 @@ const makeBasic = (hex: number, opacity = 1.0, additive = false): MeshBasicMater
 };
 
 // ---------------------------------------------------------------------------
-// 3D Underwater Observatory Bay Builders
+// 3D Brutalist Industrial Bay Builders
 // ---------------------------------------------------------------------------
 
-/** Huge chamfered octagonal underwater observation window + animated ocean scene outside! */
+/** Heavy armored viewport bulkhead, deep trench structures, submarine & shark. */
 const buildUnderwaterObservatoryWall = (
   wallSteel: ShaderMaterial,
   darkSteel: ShaderMaterial,
@@ -221,31 +224,30 @@ const buildUnderwaterObservatoryWall = (
   const g = new Group();
   g.name = "underwater-observatory-wall";
 
-  // 1. Animated Deep Ocean Panorama Backdrop Plane behind the window
+  // 1. Deep Ocean Panorama Backdrop Plane behind the window
   const oceanPlane = new Mesh(new PlaneGeometry(16.5, 8.2), createOceanPanoramaMaterial());
   oceanPlane.position.set(0, 3.2, BACK_Z - 2.4);
   g.add(oceanPlane);
 
-  // 2. Layered Underwater Abyssal City Towers & Reef Silhouettes (left & right outside window!)
-  const silhouetteFar = makeBasic(0x0c3c5c);
-  const silhouetteMid = makeBasic(0x092f4a);
-  const windowGlowCyan = makeBasic(0x6ae8ff, 0.9, true);
-  const windowGlowWarm = makeBasic(0xffd074, 0.9, true);
+  // 2. Abyssal Trench Rigs & Seabed Masses
+  const silhouetteFar = makeBasic(0x07263d);
+  const silhouetteMid = makeBasic(0x051c2e);
+  const windowGlowAmber = makeBasic(0xffb347, 0.92, true);
+  const windowGlowCyan = makeBasic(0x4be0ff, 0.82, true);
 
-  // Right underwater spire / deep-sea research tower (iconic silhouette on right side of image!)
+  // Right industrial drill/relay rig tower
   const spireX = 4.35;
   const spireZ = BACK_Z - 1.5;
-  const spireBase = new Mesh(new CylinderGeometry(0.95, 1.35, 2.2, 16), silhouetteMid);
+  const spireBase = new Mesh(new CylinderGeometry(1.02, 1.42, 2.2, 8), silhouetteMid);
   spireBase.position.set(spireX, 0.8, spireZ);
   g.add(spireBase);
-  const spireMid = new Mesh(new CylinderGeometry(0.55, 0.88, 1.5, 16), silhouetteMid);
+  const spireMid = new Mesh(new CylinderGeometry(0.58, 0.9, 1.5, 8), silhouetteMid);
   spireMid.position.set(spireX, 2.55, spireZ);
   g.add(spireMid);
-  const spireNeedle = new Mesh(new CylinderGeometry(0.08, 0.32, 1.8, 12), silhouetteFar);
-  spireNeedle.position.set(spireX, 4.15, spireZ);
+  const spireNeedle = new Mesh(new CylinderGeometry(0.07, 0.28, 1.85, 6), silhouetteFar);
+  spireNeedle.position.set(spireX, 4.18, spireZ);
   g.add(spireNeedle);
 
-  // Glowing portholes on the underwater spire
   for (const [py, px] of [
     [1.3, -0.35],
     [1.3, 0.15],
@@ -253,27 +255,27 @@ const buildUnderwaterObservatoryWall = (
     [2.5, -0.18],
     [2.5, 0.22],
   ] as const) {
-    const port = new Mesh(new PlaneGeometry(0.16, 0.1), windowGlowCyan);
+    const port = new Mesh(new PlaneGeometry(0.16, 0.09), windowGlowAmber);
     port.position.set(spireX + px, py, spireZ + 0.92);
     g.add(port);
   }
 
-  // Left underwater outpost tower & layered rocky reef ledges
+  // Left brutalist mooring caisson & gantry deck
   const leftOutpostX = -4.55;
   const leftOutpostZ = BACK_Z - 1.6;
-  const lTower = new Mesh(new CylinderGeometry(0.82, 0.92, 3.2, 14), silhouetteMid);
+  const lTower = new Mesh(new CylinderGeometry(0.84, 0.96, 3.2, 8), silhouetteMid);
   lTower.position.set(leftOutpostX, 2.1, leftOutpostZ);
   g.add(lTower);
-  const lPlatform = new Mesh(new CylinderGeometry(1.42, 1.25, 0.35, 16), silhouetteMid);
+  const lPlatform = new Mesh(new BoxGeometry(2.8, 0.34, 1.5), silhouetteMid);
   lPlatform.position.set(leftOutpostX + 0.25, 3.4, leftOutpostZ);
   g.add(lPlatform);
   for (const px of [-0.28, 0.18]) {
-    const port = new Mesh(new PlaneGeometry(0.15, 0.09), windowGlowWarm);
+    const port = new Mesh(new PlaneGeometry(0.15, 0.09), windowGlowCyan);
     port.position.set(leftOutpostX + px, 2.95, leftOutpostZ + 0.86);
     g.add(port);
   }
 
-  // Underwater coral / rocky seabed mounds across bottom of the window
+  // Angular seabed outcrops across bottom of the viewport
   for (const [rx, ry, rr] of [
     [-4.8, 0.3, 1.3],
     [-3.2, 0.1, 1.0],
@@ -282,32 +284,30 @@ const buildUnderwaterObservatoryWall = (
     [3.6, 0.25, 1.25],
     [5.2, 0.45, 1.4],
   ] as const) {
-    const rock = new Mesh(new SphereGeometry(rr, 10, 8), silhouetteFar);
-    rock.scale.set(1.2, 0.85, 0.6);
+    const rock = new Mesh(new SphereGeometry(rr, 8, 6), silhouetteFar);
+    rock.scale.set(1.25, 0.78, 0.55);
     rock.position.set(rx, ry, BACK_Z - 1.9);
     g.add(rock);
   }
 
-  // 3. ANIMATED MINI UNDERWATER RESEARCH SUBMARINE cruising across upper-right ocean!
+  // 3. ANIMATED MINI UNDERWATER RESEARCH SUBMARINE
   submarineGroup = new Group();
-  const subHullMat = makeBasic(0x133854);
-  const subTrimMat = makeBasic(0x225a7e);
+  const subHullMat = makeBasic(0x0f2b42);
+  const subTrimMat = makeBasic(0xd9822b);
   const subHull = new Mesh(new SphereGeometry(0.42, 16, 12), subHullMat);
   subHull.scale.set(1.45, 0.85, 0.85);
   submarineGroup.add(subHull);
 
-  const subTower = new Mesh(new BoxGeometry(0.32, 0.26, 0.24), subTrimMat);
+  const subTower = new Mesh(new BoxGeometry(0.34, 0.28, 0.26), subTrimMat);
   subTower.position.set(0.08, 0.32, 0);
   submarineGroup.add(subTower);
 
-  // Glowing bright cyan front observation dome on submarine
-  const subDome = new Mesh(new SphereGeometry(0.24, 14, 10), makeBasic(0x78f4ff));
+  const subDome = new Mesh(new SphereGeometry(0.24, 14, 10), makeBasic(0x5ce6ff));
   subDome.position.set(-0.46, 0.02, 0.08);
   submarineGroup.add(subDome);
 
-  // Twin warm-yellow headlights & glowing rear thruster
   for (const lx of [-0.36, -0.14]) {
-    const light = new Mesh(new CircleGeometry(0.07, 10), windowGlowWarm);
+    const light = new Mesh(new CircleGeometry(0.07, 10), windowGlowAmber);
     light.position.set(lx, -0.24, 0.32);
     submarineGroup.add(light);
   }
@@ -318,10 +318,10 @@ const buildUnderwaterObservatoryWall = (
   submarineGroup.position.set(1.9, 4.15, BACK_Z - 1.25);
   g.add(submarineGroup);
 
-  // 4. Animated Big Shark patrolling across the deep ocean window!
-  const sharkDarkMat = makeBasic(0x092a42);
-  const sharkBellyMat = makeBasic(0x14496b);
-  const sharkAccentMat = makeBasic(0x3bc8ee, 0.7, true);
+  // 4. ANIMATED BIG SHARK PATROLLING OUTSIDE THE VIEWPORT
+  const sharkDarkMat = makeBasic(0x061f33);
+  const sharkBellyMat = makeBasic(0x103b59);
+  const sharkAccentMat = makeBasic(0x4be0ff, 0.72, true);
 
   sharkGroup = new Group();
   sharkGroup.name = "ocean-big-shark";
@@ -341,7 +341,6 @@ const buildUnderwaterObservatoryWall = (
   snout.position.set(1.12, -0.02, 0);
   sharkGroup.add(snout);
 
-  // Tall iconic dorsal fin
   const dorsalShape = new Shape();
   dorsalShape.moveTo(-0.34, 0);
   dorsalShape.quadraticCurveTo(-0.08, 0.44, -0.16, 0.76);
@@ -353,13 +352,11 @@ const buildUnderwaterObservatoryWall = (
   dorsalFin.position.set(0.02, 0.28, 0);
   sharkGroup.add(dorsalFin);
 
-  // Secondary small rear dorsal fin
   const dorsal2 = new Mesh(dorsalGeo, sharkDarkMat);
   dorsal2.scale.set(0.36, 0.34, 0.8);
   dorsal2.position.set(-0.78, 0.16, 0);
   sharkGroup.add(dorsal2);
 
-  // Swept pectoral fins (left & right)
   const pecShape = new Shape();
   pecShape.moveTo(0.18, 0);
   pecShape.quadraticCurveTo(-0.15, -0.35, -0.42, -0.58);
@@ -375,7 +372,6 @@ const buildUnderwaterObservatoryWall = (
     sharkGroup.add(pec);
   }
 
-  // Subtle gill slits & eye glint on window-facing side
   for (let i = 0; i < 3; i++) {
     const gill = new Mesh(new PlaneGeometry(0.022, 0.16), sharkAccentMat);
     gill.position.set(0.46 - i * 0.08, -0.01, 0.29);
@@ -386,7 +382,6 @@ const buildUnderwaterObservatoryWall = (
   eye.position.set(0.92, 0.05, 0.155);
   sharkGroup.add(eye);
 
-  // Articulated tail peduncle + crescent caudal fin
   sharkTailGroup = new Group();
   sharkTailGroup.position.set(-0.96, 0, 0);
 
@@ -414,7 +409,7 @@ const buildUnderwaterObservatoryWall = (
   sharkGroup.position.set(-7.5, 2.45, BACK_Z - 1.45);
   g.add(sharkGroup);
 
-  // 5. Sleek Laboratory Architectural Bulkhead Wall with HUGE CHAMFERED OCTAGONAL VIEWPORT!
+  // 5. Brutalist Bulkhead Wall with Chamfered Octagonal Viewport
   const wallShape = new Shape();
   wallShape.moveTo(-10.5, -1.5);
   wallShape.lineTo(10.5, -1.5);
@@ -422,7 +417,6 @@ const buildUnderwaterObservatoryWall = (
   wallShape.lineTo(-10.5, 8.8);
   wallShape.closePath();
 
-  // Chamfered octagonal observation viewport hole (W: -5.3..+5.3, Y: 0.55..5.65, chamfer 0.85)
   const wx = 5.3;
   const wyBot = 0.55;
   const wyTop = 5.65;
@@ -443,7 +437,7 @@ const buildUnderwaterObservatoryWall = (
   bulkhead.position.set(0, 0, BACK_Z);
   g.add(bulkhead);
 
-  // Sleek slate-blue beveled viewport frame & glowing cyan inner edge
+  // Heavy bolted viewport frame & warm industrial beacon strip
   const bezelPts: [number, number][] = [
     [-wx + ch, wyBot],
     [wx - ch, wyBot],
@@ -454,7 +448,7 @@ const buildUnderwaterObservatoryWall = (
     [-wx, wyTop - ch],
     [-wx, wyBot + ch],
   ];
-  const windowGlowEdge = makeBasic(0x5ef2ff, 0.72, true);
+  const windowGlowAmberEdge = makeBasic(0xffa938, 0.78, true);
   for (let i = 0; i < bezelPts.length; i++) {
     const a = bezelPts[i]!;
     const b = bezelPts[(i + 1) % bezelPts.length]!;
@@ -463,81 +457,79 @@ const buildUnderwaterObservatoryWall = (
     const len = Math.hypot(dx, dy);
     const ang = Math.atan2(dy, dx);
 
-    const frameBar = new Mesh(new BoxGeometry(len + 0.16, 0.22, 0.44), trimSteel);
-    frameBar.position.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, BACK_Z + 0.12);
+    const frameBar = new Mesh(new BoxGeometry(len + 0.22, 0.34, 0.62), trimSteel);
+    frameBar.position.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, BACK_Z + 0.2);
     frameBar.rotation.z = ang;
     g.add(frameBar);
 
-    const rimLine = new Mesh(new BoxGeometry(len, 0.04, 0.04), windowGlowEdge);
-    rimLine.position.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, BACK_Z + 0.35);
+    const rimLine = new Mesh(new BoxGeometry(len * 0.72, 0.045, 0.05), windowGlowAmberEdge);
+    rimLine.position.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, BACK_Z + 0.52);
     rimLine.rotation.z = ang;
     g.add(rimLine);
   }
 
-  // Clean-room architectural pilasters with vertical cyan status slits & upper ceiling soffit
-  const statusCyan = makeBasic(0x62f4ff, 0.85, true);
+  // Heavy structural buttress columns, cross-girders & amber indicator bars
+  const statusAmber = makeBasic(0xffaa33, 0.9, true);
   for (const s of [-1, 1]) {
-    const pilaster = new Mesh(new BoxGeometry(0.95, 7.8, 0.36), trimSteel);
-    pilaster.position.set(s * 6.25, 3.3, BACK_Z + 0.18);
+    const pilaster = new Mesh(new BoxGeometry(1.18, 8.2, 0.56), trimSteel);
+    pilaster.position.set(s * 6.3, 3.3, BACK_Z + 0.28);
     g.add(pilaster);
 
-    const pilasterCap = new Mesh(new BoxGeometry(0.98, 0.65, 0.4), darkSteel);
-    pilasterCap.position.set(s * 6.25, 6.2, BACK_Z + 0.2);
+    const pilasterCap = new Mesh(new BoxGeometry(1.28, 0.85, 0.64), darkSteel);
+    pilasterCap.position.set(s * 6.3, 6.25, BACK_Z + 0.32);
     g.add(pilasterCap);
 
-    const statusSlit = new Mesh(new BoxGeometry(0.06, 0.52, 0.04), statusCyan);
-    statusSlit.position.set(s * 5.85, 3.6, BACK_Z + 0.38);
+    const statusSlit = new Mesh(new BoxGeometry(0.08, 0.68, 0.05), statusAmber);
+    statusSlit.position.set(s * 5.72, 3.4, BACK_Z + 0.58);
     g.add(statusSlit);
 
-    // Subtle upper architectural ceiling soffit beam above the viewport
-    const soffit = new Mesh(new BoxGeometry(5.6, 0.42, 0.65), trimSteel);
-    soffit.position.set(s * 3.1, 6.85, BACK_Z + 0.32);
+    // Overhead industrial steel girder beam
+    const soffit = new Mesh(new BoxGeometry(5.8, 0.58, 0.92), darkSteel);
+    soffit.position.set(s * 3.1, 6.92, BACK_Z + 0.46);
     g.add(soffit);
   }
 
-  // Clean laboratory side walls with slate-blue dado bands & cyan trim slits
+  // Brutalist side walls with heavy horizontal structural ribs & amber beacon strips
   for (const s of [-1, 1]) {
     const sideWall = new Mesh(new PlaneGeometry(12.5, 9.8), wallSteel);
     sideWall.position.set(s * 7.8, 3.6, 0.5);
     sideWall.rotation.y = -s * (Math.PI / 2);
     g.add(sideWall);
 
-    for (const bandY of [0.35, 1.05]) {
-      const band = new Mesh(new BoxGeometry(0.08, 0.16, 12.2), trimSteel);
-      band.position.set(s * 7.75, bandY, 0.5);
+    for (const bandY of [0.25, 1.15, 5.4]) {
+      const band = new Mesh(new BoxGeometry(0.24, 0.28, 12.2), trimSteel);
+      band.position.set(s * 7.68, bandY, 0.5);
       g.add(band);
     }
 
-    const sideLight = new Mesh(new BoxGeometry(0.04, 0.72, 0.08), statusCyan);
-    sideLight.position.set(s * 7.72, 2.4, -2.2);
+    const sideLight = new Mesh(new BoxGeometry(0.06, 0.95, 0.12), statusAmber);
+    sideLight.position.set(s * 7.64, 2.3, -2.2);
     g.add(sideLight);
   }
 
   return g;
 };
 
-/** Clean sci-fi laboratory floor deck with centered glowing cyan walkway strip. */
+/** Heavy industrial deck plate with amber hazard rails along the central corridor. */
 const buildFloorDetails = (floorMat: ShaderMaterial, trimSteel: ShaderMaterial): Group => {
   const g = new Group();
   g.name = "bay-floor-details";
 
-  // Smooth pale silver-slate laboratory floor deck
   const floorDeck = new Mesh(new PlaneGeometry(18, 14), floorMat);
   floorDeck.rotation.x = -Math.PI / 2;
   floorDeck.position.set(0, FLOOR_Y, 0.2);
   g.add(floorDeck);
 
-  // Centered slate walkway strip & glowing cyan guide rails leading into the circular platform
-  const walkwayMat = makeBasic(0x52f0ff, 0.65, true);
-  const walkwayBed = new Mesh(new PlaneGeometry(1.16, 4.4), trimSteel);
+  const walkwayMat = makeBasic(0xffa834, 0.78, true);
+  const walkwayBed = new Mesh(new PlaneGeometry(1.32, 4.4), trimSteel);
   walkwayBed.rotation.x = -Math.PI / 2;
   walkwayBed.position.set(0, FLOOR_Y + 0.008, 3.5);
   g.add(walkwayBed);
 
   for (const s of [-1, 1]) {
-    const rail = new Mesh(new PlaneGeometry(0.06, 4.4), walkwayMat);
+    const rail = new Mesh(new PlaneGeometry(0.08, 4.4), walkwayMat);
     rail.rotation.x = -Math.PI / 2;
-    rail.position.set(s * 0.61, FLOOR_Y + 0.012, 3.5);
+    rail.position.set(s * 0.7, FLOOR_Y + 0.012, 3.5);
     g.add(rail);
   }
 
@@ -560,13 +552,14 @@ const init = () => {
   roomGroup.name = "underwater-robotics-bay";
   roomGroup.visible = false;
 
-  const wallLab = createBaySteelMaterial("#c7d6e8", "#f6fbff", "#6e82a0", 0.38, 0.08);
-  const trimSlate = createBaySteelMaterial("#466086", "#95b8e4", "#1d2b44", 0.48, 0.06);
-  const darkAccent = createBaySteelMaterial("#1d2a3d", "#556f92", "#0b111c", 0.35, 0.04);
-  const floorLab = createBaySteelMaterial("#a5b8d0", "#e2edf8", "#4e6380", 0.34, 0.1);
+  // Brutalist industrial palette: heavy gunmetal, dark iron, weathered steel & deck plate
+  const wallGunmetal = createBaySteelMaterial("#556375", "#9db0c7", "#232b36", 0.52, 0.24);
+  const trimIron = createBaySteelMaterial("#283240", "#62758e", "#0e131a", 0.45, 0.2);
+  const darkCastIron = createBaySteelMaterial("#161c24", "#3a485a", "#07090d", 0.35, 0.16);
+  const floorDeckSteel = createBaySteelMaterial("#3c4857", "#7c8fa6", "#181f28", 0.4, 0.26);
 
-  roomGroup.add(buildUnderwaterObservatoryWall(wallLab, darkAccent, trimSlate));
-  roomGroup.add(buildFloorDetails(floorLab, trimSlate));
+  roomGroup.add(buildUnderwaterObservatoryWall(wallGunmetal, darkCastIron, trimIron));
+  roomGroup.add(buildFloorDetails(floorDeckSteel, trimIron));
 
   renderTarget.scene.add(roomGroup);
   gsap.ticker.add(tick);
@@ -586,7 +579,6 @@ const tick = () => {
     if (m.uniforms.uTime) m.uniforms.uTime.value = time;
   }
 
-  // Cruise mini underwater submarine gracefully across the upper ocean window!
   if (submarineGroup) {
     const cycle = (time * 0.055) % 1;
     submarineGroup.position.x = 3.8 - cycle * 7.6;
@@ -594,7 +586,6 @@ const tick = () => {
     submarineGroup.rotation.z = Math.cos(time * 0.85) * 0.04;
   }
 
-  // Patrol big shark gracefully across the ocean observation window
   if (sharkGroup) {
     const sharkCycle = (time * 0.042 + 0.25) % 1;
     sharkGroup.position.x = -7.5 + sharkCycle * 15.0;
