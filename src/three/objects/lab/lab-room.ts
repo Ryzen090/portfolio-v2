@@ -36,13 +36,14 @@ const FLOOR_Y = -0.52;
 const BACK_Z = -5.2;
 
 // ---------------------------------------------------------------------------
-// Shaders: Industrial Robotics Bay Steel + Animated Underwater Ocean Panorama
+// Shaders: Clean Sci-Fi Laboratory Concept Art Materials + Underwater Ocean Panorama
 // ---------------------------------------------------------------------------
 const createBaySteelMaterial = (
   baseHex: string,
   highlightHex: string,
   shadowHex: string,
-  oceanRimStr = 0.55,
+  oceanRimStr = 0.45,
+  seamStrength = 0.09,
 ): ShaderMaterial => {
   const m = new ShaderMaterial({
     transparent: false,
@@ -50,8 +51,9 @@ const createBaySteelMaterial = (
       uBase: { value: new Color(baseHex) },
       uHighlight: { value: new Color(highlightHex) },
       uShadow: { value: new Color(shadowHex) },
-      uFogColor: { value: new Color("#091622") },
+      uFogColor: { value: new Color("#152c46") },
       uOceanRimStr: { value: oceanRimStr },
+      uSeamStrength: { value: seamStrength },
       uTime: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -77,39 +79,40 @@ const createBaySteelMaterial = (
       uniform vec3 uShadow;
       uniform vec3 uFogColor;
       uniform float uOceanRimStr;
+      uniform float uSeamStrength;
       uniform float uTime;
 
       void main() {
         vec3 N = normalize(vNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
 
-        // Cool blue-teal ocean backlight streaming through the rear observatory window!
+        // Soft studio overhead lab lighting + cool cyan ocean backlight through observation window
         vec3 oceanDir = normalize(vec3(0.0, 0.35, -0.94));
-        vec3 topDir = normalize(vec3(0.2, 0.92, 0.35));
+        vec3 topDir = normalize(vec3(0.22, 0.90, 0.38));
 
-        float ndlTop = smoothstep(-0.35, 1.0, dot(N, topDir));
+        float wrapKey = smoothstep(-0.55, 1.0, dot(N, topDir));
         float ndlOcean = clamp(dot(N, -oceanDir) * 0.65 + 0.35, 0.0, 1.0);
-        float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.3);
+        float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.5);
 
-        // Industrial riveted panel grid lines
-        float seamX = smoothstep(0.955, 0.992, abs(sin(vWorldPos.x * 1.6)));
-        float seamY = smoothstep(0.955, 0.992, abs(sin(vWorldPos.y * 1.9)));
-        float seam = max(seamX, seamY) * 0.22;
+        // Subtle clean architectural panel lines
+        float seamX = smoothstep(0.975, 0.996, abs(sin(vWorldPos.x * 1.15)));
+        float seamY = smoothstep(0.975, 0.996, abs(sin(vWorldPos.y * 1.35)));
+        float seam = max(seamX, seamY) * uSeamStrength;
 
-        vec3 col = mix(uShadow, uBase, ndlTop * 0.78);
+        vec3 col = mix(uShadow, uBase, 0.35 + wrapKey * 0.65);
 
-        // Subtle underwater caustic ripple cast onto lab interior steel
-        float caustic = 0.92 + 0.08 * sin(uTime * 1.5 + vWorldPos.x * 1.3 + vWorldPos.y * 0.9);
-        vec3 oceanLight = vec3(0.16, 0.64, 0.88) * (fresnel * uOceanRimStr + ndlOcean * 0.16) * caustic;
+        // Subtle underwater caustic bounce on clean-room surfaces
+        float caustic = 0.94 + 0.06 * sin(uTime * 1.4 + vWorldPos.x * 1.1 + vWorldPos.y * 0.8);
+        vec3 oceanLight = vec3(0.28, 0.78, 0.98) * (fresnel * uOceanRimStr + ndlOcean * 0.14) * caustic;
 
         vec3 H = normalize(topDir + V);
-        float spec = pow(clamp(dot(N, H), 0.0, 1.0), 24.0) * 0.28;
+        float spec = pow(clamp(dot(N, H), 0.0, 1.0), 28.0) * 0.24;
 
         col = col * (1.0 - seam) + oceanLight + uHighlight * spec;
 
         float depth = length(vViewPos);
-        float fog = smoothstep(11.0, 26.0, depth);
-        col = mix(col, uFogColor, fog * 0.62);
+        float fog = smoothstep(13.0, 29.0, depth);
+        col = mix(col, uFogColor, fog * 0.45);
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -411,7 +414,7 @@ const buildUnderwaterObservatoryWall = (
   sharkGroup.position.set(-7.5, 2.45, BACK_Z - 1.45);
   g.add(sharkGroup);
 
-  // 5. Heavy Armored Bulkhead Wall with HUGE CHAMFERED OCTAGONAL WINDOW CUTOUT!
+  // 5. Sleek Laboratory Architectural Bulkhead Wall with HUGE CHAMFERED OCTAGONAL VIEWPORT!
   const wallShape = new Shape();
   wallShape.moveTo(-10.5, -1.5);
   wallShape.lineTo(10.5, -1.5);
@@ -440,7 +443,7 @@ const buildUnderwaterObservatoryWall = (
   bulkhead.position.set(0, 0, BACK_Z);
   g.add(bulkhead);
 
-  // Heavy recessed steel bezel framing the chamfered window edge
+  // Sleek slate-blue beveled viewport frame & glowing cyan inner edge
   const bezelPts: [number, number][] = [
     [-wx + ch, wyBot],
     [wx - ch, wyBot],
@@ -451,7 +454,7 @@ const buildUnderwaterObservatoryWall = (
     [-wx, wyTop - ch],
     [-wx, wyBot + ch],
   ];
-  const windowGlowEdge = makeBasic(0x52dcff, 0.45, true);
+  const windowGlowEdge = makeBasic(0x5ef2ff, 0.72, true);
   for (let i = 0; i < bezelPts.length; i++) {
     const a = bezelPts[i]!;
     const b = bezelPts[(i + 1) % bezelPts.length]!;
@@ -460,50 +463,83 @@ const buildUnderwaterObservatoryWall = (
     const len = Math.hypot(dx, dy);
     const ang = Math.atan2(dy, dx);
 
-    const frameBar = new Mesh(new BoxGeometry(len + 0.16, 0.24, 0.58), trimSteel);
+    const frameBar = new Mesh(new BoxGeometry(len + 0.16, 0.22, 0.44), trimSteel);
     frameBar.position.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, BACK_Z + 0.12);
     frameBar.rotation.z = ang;
     g.add(frameBar);
 
-    const rimLine = new Mesh(new BoxGeometry(len, 0.035, 0.04), windowGlowEdge);
-    rimLine.position.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, BACK_Z + 0.42);
+    const rimLine = new Mesh(new BoxGeometry(len, 0.04, 0.04), windowGlowEdge);
+    rimLine.position.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, BACK_Z + 0.35);
     rimLine.rotation.z = ang;
     g.add(rimLine);
   }
 
-  // Heavy upper mechanical vents & industrial pipes along top bulkhead above window
+  // Clean-room architectural pilasters with vertical cyan status slits & upper ceiling soffit
+  const statusCyan = makeBasic(0x62f4ff, 0.85, true);
   for (const s of [-1, 1]) {
-    const ventBox = new Mesh(new BoxGeometry(2.2, 0.85, 0.45), darkSteel);
-    ventBox.position.set(s * 3.8, 6.45, BACK_Z + 0.25);
-    g.add(ventBox);
+    const pilaster = new Mesh(new BoxGeometry(0.95, 7.8, 0.36), trimSteel);
+    pilaster.position.set(s * 6.25, 3.3, BACK_Z + 0.18);
+    g.add(pilaster);
 
-    const upperPipe = new Mesh(new CylinderGeometry(0.14, 0.14, 5.2, 12), trimSteel);
-    upperPipe.rotation.z = Math.PI / 2;
-    upperPipe.position.set(s * 3.6, 7.15, BACK_Z + 0.55);
-    g.add(upperPipe);
+    const pilasterCap = new Mesh(new BoxGeometry(0.98, 0.65, 0.4), darkSteel);
+    pilasterCap.position.set(s * 6.25, 6.2, BACK_Z + 0.2);
+    g.add(pilasterCap);
+
+    const statusSlit = new Mesh(new BoxGeometry(0.06, 0.52, 0.04), statusCyan);
+    statusSlit.position.set(s * 5.85, 3.6, BACK_Z + 0.38);
+    g.add(statusSlit);
+
+    // Subtle upper architectural ceiling soffit beam above the viewport
+    const soffit = new Mesh(new BoxGeometry(5.6, 0.42, 0.65), trimSteel);
+    soffit.position.set(s * 3.1, 6.85, BACK_Z + 0.32);
+    g.add(soffit);
   }
 
-  // Side walls closing off left & right flanks
+  // Clean laboratory side walls with slate-blue dado bands & cyan trim slits
   for (const s of [-1, 1]) {
     const sideWall = new Mesh(new PlaneGeometry(12.5, 9.8), wallSteel);
     sideWall.position.set(s * 7.8, 3.6, 0.5);
     sideWall.rotation.y = -s * (Math.PI / 2);
     g.add(sideWall);
+
+    for (const bandY of [0.35, 1.05]) {
+      const band = new Mesh(new BoxGeometry(0.08, 0.16, 12.2), trimSteel);
+      band.position.set(s * 7.75, bandY, 0.5);
+      g.add(band);
+    }
+
+    const sideLight = new Mesh(new BoxGeometry(0.04, 0.72, 0.08), statusCyan);
+    sideLight.position.set(s * 7.72, 2.4, -2.2);
+    g.add(sideLight);
   }
 
   return g;
 };
 
-/** Industrial lab deck. */
-const buildFloorDetails = (darkSteel: ShaderMaterial): Group => {
+/** Clean sci-fi laboratory floor deck with centered glowing cyan walkway strip. */
+const buildFloorDetails = (floorMat: ShaderMaterial, trimSteel: ShaderMaterial): Group => {
   const g = new Group();
   g.name = "bay-floor-details";
 
-  // Dark steel floor slab under the robotics bay
-  const floorDeck = new Mesh(new PlaneGeometry(18, 14), darkSteel);
+  // Smooth pale silver-slate laboratory floor deck
+  const floorDeck = new Mesh(new PlaneGeometry(18, 14), floorMat);
   floorDeck.rotation.x = -Math.PI / 2;
   floorDeck.position.set(0, FLOOR_Y, 0.2);
   g.add(floorDeck);
+
+  // Centered slate walkway strip & glowing cyan guide rails leading into the circular platform
+  const walkwayMat = makeBasic(0x52f0ff, 0.65, true);
+  const walkwayBed = new Mesh(new PlaneGeometry(1.16, 4.4), trimSteel);
+  walkwayBed.rotation.x = -Math.PI / 2;
+  walkwayBed.position.set(0, FLOOR_Y + 0.008, 3.5);
+  g.add(walkwayBed);
+
+  for (const s of [-1, 1]) {
+    const rail = new Mesh(new PlaneGeometry(0.06, 4.4), walkwayMat);
+    rail.rotation.x = -Math.PI / 2;
+    rail.position.set(s * 0.61, FLOOR_Y + 0.012, 3.5);
+    g.add(rail);
+  }
 
   return g;
 };
@@ -524,12 +560,13 @@ const init = () => {
   roomGroup.name = "underwater-robotics-bay";
   roomGroup.visible = false;
 
-  const wallSteel = createBaySteelMaterial("#1b2c3b", "#5c86a6", "#09131c", 0.58);
-  const trimSteel = createBaySteelMaterial("#283d4f", "#7aa6c7", "#0f1c28", 0.68);
-  const darkSteel = createBaySteelMaterial("#121f2b", "#45637d", "#070f17", 0.42);
+  const wallLab = createBaySteelMaterial("#c7d6e8", "#f6fbff", "#6e82a0", 0.38, 0.08);
+  const trimSlate = createBaySteelMaterial("#466086", "#95b8e4", "#1d2b44", 0.48, 0.06);
+  const darkAccent = createBaySteelMaterial("#1d2a3d", "#556f92", "#0b111c", 0.35, 0.04);
+  const floorLab = createBaySteelMaterial("#a5b8d0", "#e2edf8", "#4e6380", 0.34, 0.1);
 
-  roomGroup.add(buildUnderwaterObservatoryWall(wallSteel, darkSteel, trimSteel));
-  roomGroup.add(buildFloorDetails(darkSteel));
+  roomGroup.add(buildUnderwaterObservatoryWall(wallLab, darkAccent, trimSlate));
+  roomGroup.add(buildFloorDetails(floorLab, trimSlate));
 
   renderTarget.scene.add(roomGroup);
   gsap.ticker.add(tick);
