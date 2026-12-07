@@ -945,6 +945,7 @@ const createAureonRoboticArm = (
   chevronMat: MeshBasicMaterial,
   invertChevron: boolean,
   phaseOffset: number,
+  lengthMult = 1,
 ): Group => {
   const arm = new Group();
 
@@ -1005,7 +1006,7 @@ const createAureonRoboticArm = (
   }
 
   // 3. Lower Boom (beveled white tapered fairing + obsidian structural channel + outer braided cable)
-  const lowerLen = 1.44;
+  const lowerLen = 1.44 * lengthMult;
   const lowerBaseAngle = -sideSign * 0.36;
   const lowerBoom = new Group();
   lowerBoom.rotation.z = lowerBaseAngle;
@@ -1037,22 +1038,22 @@ const createAureonRoboticArm = (
   elbow.add(createAureonElbowShroud(0.195, 0.24, 0.26, arcStart, arcEnd, whiteArm));
 
   // 5. Upper Forearm (beveled white tapered casing + obsidian groove + curved conduit)
-  const upperLen = 0.88;
+  const upperLen = 0.88 * lengthMult;
   const upperBaseAngle = sideSign * 1.54;
   const upperBoom = new Group();
   upperBoom.rotation.z = upperBaseAngle;
 
-  upperBoom.add(createBeveledBoomFairing(0.135, 0.095, 0.08, upperLen * 0.82, 0.21, whiteArm));
+  upperBoom.add(createBeveledBoomFairing(0.135, 0.095, 0.08, upperLen - 0.16, 0.21, whiteArm));
 
-  const forearmGroove = new Mesh(new BoxGeometry(0.055, upperLen * 0.58, 0.25), obsidian);
-  forearmGroove.position.set(-sideSign * 0.055, upperLen * 0.44, 0);
+  const forearmGroove = new Mesh(new BoxGeometry(0.055, Math.max(0.32, upperLen - 0.36), 0.25), obsidian);
+  forearmGroove.position.set(-sideSign * 0.055, upperLen * 0.5 - 0.04, 0);
   forearmGroove.renderOrder = 25;
   upperBoom.add(forearmGroove);
 
   const upperCableCurve = new CatmullRomCurve3([
     new Vector3(-sideSign * 0.12, 0.04, 0.02),
-    new Vector3(-sideSign * 0.17, upperLen * 0.35, 0.04),
-    new Vector3(-sideSign * 0.11, upperLen * 0.74, 0.02),
+    new Vector3(-sideSign * 0.17, (upperLen - 0.18) * 0.45, 0.04),
+    new Vector3(-sideSign * 0.11, upperLen - 0.22, 0.02),
   ]);
   const upperCable = new Mesh(new TubeGeometry(upperCableCurve, 12, 0.019, 7, false), obsidian);
   upperCable.renderOrder = 25;
@@ -1060,37 +1061,37 @@ const createAureonRoboticArm = (
 
   // 6. Stepped Multi-Ring Wrist Actuator + Copper Hydraulic Loop
   const wristCollarBlack = new Mesh(new CylinderGeometry(0.115, 0.12, 0.06, 20), obsidian);
-  wristCollarBlack.position.y = upperLen * 0.85;
+  wristCollarBlack.position.y = upperLen - 0.13;
   wristCollarBlack.renderOrder = 25;
   upperBoom.add(wristCollarBlack);
 
   const wristRingCopper1 = new Mesh(new CylinderGeometry(0.124, 0.124, 0.032, 22), copper);
-  wristRingCopper1.position.y = upperLen * 0.905;
+  wristRingCopper1.position.y = upperLen - 0.085;
   wristRingCopper1.renderOrder = 26;
   upperBoom.add(wristRingCopper1);
 
   const wristNeckBlack = new Mesh(new CylinderGeometry(0.098, 0.105, 0.08, 20), obsidian);
-  wristNeckBlack.position.y = upperLen * 0.965;
+  wristNeckBlack.position.y = upperLen - 0.03;
   wristNeckBlack.renderOrder = 25;
   upperBoom.add(wristNeckBlack);
 
   const wristRingCopper2 = new Mesh(new CylinderGeometry(0.11, 0.11, 0.026, 20), copper);
-  wristRingCopper2.position.y = upperLen * 1.02;
+  wristRingCopper2.position.y = upperLen + 0.02;
   wristRingCopper2.renderOrder = 26;
   upperBoom.add(wristRingCopper2);
 
   const copperLoopCurve = new CatmullRomCurve3([
-    new Vector3(sideSign * 0.11, upperLen * 0.64, 0.03),
-    new Vector3(sideSign * 0.19, upperLen * 0.84, 0.04),
-    new Vector3(sideSign * 0.17, upperLen * 1.02, 0.03),
-    new Vector3(sideSign * 0.09, upperLen * 1.12, 0.02),
+    new Vector3(sideSign * 0.11, upperLen - 0.32, 0.03),
+    new Vector3(sideSign * 0.19, upperLen - 0.14, 0.04),
+    new Vector3(sideSign * 0.17, upperLen + 0.02, 0.03),
+    new Vector3(sideSign * 0.09, upperLen + 0.11, 0.02),
   ]);
   const copperLoop = new Mesh(new TubeGeometry(copperLoopCurve, 14, 0.017, 8, false), copper);
   copperLoop.renderOrder = 26;
   upperBoom.add(copperLoop);
 
   const wrist = new Group();
-  wrist.position.set(0, upperLen * 1.08, 0);
+  wrist.position.set(0, upperLen + 0.07, 0);
 
   const wristBlock = new Mesh(new BoxGeometry(0.16, 0.12, 0.17), whiteArm);
   wristBlock.renderOrder = 25;
@@ -1196,10 +1197,10 @@ const createUpperRoboticArms = (
     g.add(column);
 
     // Inverted AUREON X9 arm (rotation.z = PI keeps +Z front facing camera while bending outward & inward!)
-    const arm = createAureonRoboticArm(-s, whiteArm, obsidian, copper, amberGlowMat, chevronMat, true, 1.3);
+    const arm = createAureonRoboticArm(-s, whiteArm, obsidian, copper, amberGlowMat, chevronMat, true, 1.3, 1.28);
     arm.position.set(colX, mountY, colZ);
     arm.rotation.z = Math.PI;
-    arm.scale.setScalar(0.8);
+    arm.scale.setScalar(0.88);
     g.add(arm);
   }
 
