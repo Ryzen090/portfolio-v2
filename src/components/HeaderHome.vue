@@ -26,7 +26,7 @@ const isMounted = ref(false);
 const barStyle = ref({ transform: "" });
 const ITEM_WIDTH = 128;
 
-const { isDarkTheme, hasScrolledIntoView } = useHeaderTheme();
+// const { isDarkTheme, hasScrolledIntoView } = useHeaderTheme();
 
 const updateBarPosition = () => {
   const index = sections.indexOf(activeLink.value as ActiveLink);
@@ -62,7 +62,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div :class="['header-home', { 'header-home-mounted': isMounted, 'header-home-isProjectPage': projectId !== null }]">
+  <!-- <div :class="['header-home', { 'header-home-mounted': isMounted, 'header-home-isProjectPage': projectId !== null }]">
     <div :class="['header-home-links', { 'header-home-links-dark': isDarkTheme }]">
       <div
         :class="[
@@ -89,7 +89,7 @@ onMounted(() => {
         {{ t(section) }}
       </HeaderLink>
     </div>
-  </div>
+  </div> -->
 </template>
 
 <style scoped lang="scss">

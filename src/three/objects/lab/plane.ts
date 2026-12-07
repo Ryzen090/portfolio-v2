@@ -2,6 +2,7 @@ import { Mesh, PlaneGeometry, MeshBasicMaterial, LinearSRGBColorSpace } from "th
 import gsap from "gsap";
 import { uniforms as hologramUniforms } from "../avatar/hologram-material";
 import { resources } from "../../../utils/resources";
+import { sceneWeights } from "../../../animations/scenes";
 
 let plane: Mesh | null = null;
 
@@ -82,8 +83,8 @@ const tick = () => {
     plane.material.opacity = opacity;
   }
 
-  // Set visibility based on opacity
-  plane.visible = opacity > 0;
+  // Set visibility based on opacity and ensure hidden on Hero page
+  plane.visible = opacity > 0 && sceneWeights.about > 0.25;
 };
 
 const destroy = () => {

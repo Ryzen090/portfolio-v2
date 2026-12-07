@@ -1,6 +1,5 @@
 import { PlaneGeometry, ShaderMaterial, Mesh, Color } from "three";
 import { renderTarget } from "../../core/renderTarget";
-import vertexShader from "../../shaders/grid-floor/vertex.glsl";
 import fragmentShader from "../../shaders/grid-floor/fragment.glsl";
 import gsap from "gsap";
 import { sceneWeightsInOut } from "../../../animations/scenes";
@@ -12,8 +11,8 @@ let geometry: PlaneGeometry | null = null;
 let material: ShaderMaterial | null = null;
 
 const uniforms = {
-  uColor: { value: new Color("#0157A0").convertLinearToSRGB() },
-  uLineColor: { value: new Color("#34BCFD").convertLinearToSRGB() },
+  uColor: { value: new Color("#0a1a2a").convertLinearToSRGB() },
+  uLineColor: { value: new Color("#38d2ff").convertLinearToSRGB() },
   uOpacity: { value: 0 },
   uTime: { value: 0 },
   uProgress: { value: 0 },
@@ -25,7 +24,6 @@ const init = () => {
   geometry.rotateX(-Math.PI / 2);
 
   material = new ShaderMaterial({
-    vertexShader,
     fragmentShader,
     transparent: true,
     depthWrite: false,
@@ -45,7 +43,7 @@ const init = () => {
 const tick = () => {
   if (!mesh || !(mesh.material instanceof ShaderMaterial)) return;
 
-  mesh.material.uniforms.uOpacity!.value = 0.2 + 0.8 * sceneWeightsInOut.about.in;
+  mesh.material.uniforms.uOpacity!.value = 0.08 + 0.32 * sceneWeightsInOut.about.in;
   mesh.material.uniforms.uTime!.value = gsap.ticker.time;
   mesh.material.uniforms.uProgress!.value = aboutProgress.value;
 

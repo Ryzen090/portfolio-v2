@@ -1,5 +1,4 @@
 import { avatar } from "./avatar";
-import { avatarHologram } from "./avatar/hologram";
 import { contact } from "./contact";
 import { darkPlane } from "./dark-plane";
 import { gridFloor } from "./grid-floor";
@@ -9,7 +8,6 @@ import { sleepingSprite } from "./contact/sleeping-sprite";
 import { renderer } from "../core/renderer";
 
 const init = () => {
-  avatarHologram.init();
   avatar.init();
   contact.init();
   darkPlane.init();
@@ -22,7 +20,6 @@ const init = () => {
 };
 
 const destroy = () => {
-  avatarHologram.destroy();
   avatar.destroy();
   contact.destroy();
   darkPlane.destroy();
