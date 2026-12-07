@@ -5,7 +5,7 @@ import { camera as mainCamera } from "../camera";
 
 const instance = new WebGLRenderTarget(window.innerWidth, window.innerHeight, {
   samples: 0,
-  depthBuffer: false,
+  depthBuffer: true,
   stencilBuffer: false,
 });
 
@@ -20,7 +20,7 @@ const init = () => {
 const render = () => {
   const rendererInstance = renderer.getInstance();
   rendererInstance.setRenderTarget(instance);
-  rendererInstance.setClearColor("#0169b4");
+  rendererInstance.setClearColor("#081420");
   rendererInstance.render(scene, mainCamera.instance);
   rendererInstance.setRenderTarget(null);
 };
