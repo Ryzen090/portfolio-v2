@@ -147,25 +147,25 @@ function createScalpVolumeDome(): BufferGeometry {
     let sz = 1.02;
 
     // Carve open the entire forehead & face cleanly (+Z, below hairline)
-    if (dir.z > -0.05 && dir.y < 0.74) {
-      const zMask = Math.max(0, Math.min(1, (dir.z + 0.05) / 0.62));
-      const yMask = Math.max(0, Math.min(1, (0.74 - dir.y) / 0.85));
+    if (dir.z > 0.05 && dir.y < 0.70) {
+      const zMask = Math.max(0, Math.min(1, (dir.z - 0.05) / 0.58));
+      const yMask = Math.max(0, Math.min(1, (0.70 - dir.y) / 0.82));
       const faceMask = zMask * yMask;
-      sz *= 1 - faceMask * 0.64;
-      sx *= 1 - faceMask * 0.14;
-      v.y += faceMask * 0.18;
+      sz *= 1 - faceMask * 0.42;
+      sx *= 1 - faceMask * 0.08;
+      v.y += faceMask * 0.14;
     }
 
-    // Keep ears cleanly uncovered
-    if (Math.abs(dir.x) > 0.60 && dir.y < 0.10 && dir.z > -0.35) {
-      sx *= 0.80;
+    // Keep ears cleanly uncovered without exposing bare skin patches above/behind ears
+    if (Math.abs(dir.x) > 0.76 && dir.y < -0.12 && dir.z > -0.14 && dir.z < 0.22) {
+      sx *= 0.94;
     }
 
-    // Tuck lower nape cleanly so nothing peeks out below chin
-    if (dir.y < -0.35) {
-      const lowMask = Math.min(1, (-0.35 - dir.y) / 0.5);
-      sx *= 1 - lowMask * 0.28;
-      sz *= 1 - lowMask * 0.22;
+    // Tuck lower nape cleanly so nothing peeks out below chin while sealing behind ears
+    if (dir.y < -0.48) {
+      const lowMask = Math.min(1, (-0.48 - dir.y) / 0.42);
+      sx *= 1 - lowMask * 0.14;
+      sz *= 1 - lowMask * 0.12;
     }
 
     const wave =
@@ -380,30 +380,30 @@ function buildFluffyHairGeometry(): BufferGeometry {
     shadeBias: 0.08,
   });
 
-  // Subtle right temple feathered flick (matches the small flip on the viewer's right in image!)
+  // Subtle right temple feathered flick flowing smoothly into the right wave silhouette
   addLock({
     points: [
-      [0.28, 0.88, 0.12],
-      [0.54, 0.84, 0.08],
-      [0.73, 0.78, 0.00],
-      [0.82, 0.76, -0.06],
+      [0.26, 0.86, 0.14],
+      [0.48, 0.80, 0.10],
+      [0.64, 0.70, 0.02],
+      [0.71, 0.62, -0.06],
     ],
-    width: 0.115,
-    thickness: 0.056,
-    tipSharpness: 1.5,
-    shadeBias: 0.09,
+    width: 0.135,
+    thickness: 0.065,
+    tipSharpness: 1.3,
+    shadeBias: 0.08,
   });
 
   // Clean swept-back right temple & side layers above ear
   addLock({
     points: [
       [0.24, 0.76, 0.26],
-      [0.48, 0.68, 0.26],
-      [0.62, 0.50, 0.16],
-      [0.60, 0.30, 0.06],
+      [0.48, 0.68, 0.24],
+      [0.61, 0.50, 0.12],
+      [0.59, 0.28, 0.02],
     ],
-    width: 0.16,
-    thickness: 0.078,
+    width: 0.165,
+    thickness: 0.082,
     shadeBias: 0.04,
   });
 
@@ -411,12 +411,12 @@ function buildFluffyHairGeometry(): BufferGeometry {
   addLock({
     points: [
       [0.34, 0.66, 0.22],
-      [0.50, 0.48, 0.23],
-      [0.53, 0.30, 0.16],
-      [0.48, 0.16, 0.12],
+      [0.51, 0.48, 0.22],
+      [0.54, 0.30, 0.15],
+      [0.50, 0.16, 0.11],
     ],
-    width: 0.115,
-    thickness: 0.058,
+    width: 0.12,
+    thickness: 0.062,
     shadeBias: 0.01,
   });
 
@@ -425,17 +425,17 @@ function buildFluffyHairGeometry(): BufferGeometry {
   // Smooth flowing S-waves sweeping neatly back from the crown to the nape.
   // =========================================================================
 
-  // Lower side-back behind both ears (symmetric, stops cleanly behind ear-bottom)
+  // Lower side-back behind both ears (symmetric, seals cleanly behind ear-bottom into nape)
   for (const sgn of [-1, 1]) {
     addLock({
       points: [
-        [sgn * 0.40, 0.72, -0.18],
-        [sgn * 0.64, 0.50, -0.24],
-        [sgn * 0.64, 0.24, -0.28],
-        [sgn * 0.50, 0.06, -0.26],
+        [sgn * 0.38, 0.70, -0.14],
+        [sgn * 0.62, 0.46, -0.20],
+        [sgn * 0.60, 0.20, -0.22],
+        [sgn * 0.46, -0.02, -0.22],
       ],
-      width: 0.175,
-      thickness: 0.084,
+      width: 0.19,
+      thickness: 0.092,
       shadeBias: 0.0,
     });
   }

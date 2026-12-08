@@ -21,6 +21,7 @@ void main() {
 
     vec3 viewDir = normalize(vViewPosition);
     vec3 n = normalize(vNormal);
+    if (!gl_FrontFacing) n = -n;
 
     vec3 x = normalize(vec3(viewDir.z, 0.0, -viewDir.x));
     vec3 y = cross(viewDir, x);

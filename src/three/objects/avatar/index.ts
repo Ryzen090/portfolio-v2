@@ -1,5 +1,5 @@
 import { resources } from "../../../utils/resources";
-import { Mesh, SkinnedMesh, Vector3, Euler, Group, ShaderMaterial, LinearSRGBColorSpace } from "three";
+import { Mesh, SkinnedMesh, Vector3, Euler, Group, ShaderMaterial, LinearSRGBColorSpace, DoubleSide } from "three";
 import { scene } from "../../core/scene";
 import { animations } from "./animations";
 import { sceneWeights, sceneWeightsInOut } from "../../../animations/scenes";
@@ -52,6 +52,7 @@ const getOutfitMaterial = (): ShaderMaterial => {
     vertexShader: matcapVertexShader,
     fragmentShader: matcapFragmentShader,
     transparent: true,
+    side: DoubleSide,
     uniforms: {
       uMatcapJacket: { value: prepareMatcap("matcap-jacket") },
       uMatcapShirt: { value: prepareMatcap("matcap-shirt") },
@@ -76,6 +77,7 @@ const getMaterial = (name: string): Material | null => {
       vertexShader: headVertexShader,
       fragmentShader: headFragmentShader,
       transparent: true,
+      side: DoubleSide,
       uniforms: {
         uHeadTexture: { value: texture },
         uSkinMatcap: { value: prepareMatcap("matcap-skin-chibi") },
@@ -118,7 +120,7 @@ const setupMesh = () => {
     mesh.remove(brain);
   }
 
-  // Attach sculpted 3D fluffy wavy black anime hair to headBone
+  // Attach sculpted 3D wavy hair to headBone (the head mesh itself is now stitched watertight in styleHeadMesh)
   const headBone = mesh.getObjectByName("headBone") as Bone | undefined;
   if (headBone) {
     headBone.add(createFluffyHairMesh(uniforms));

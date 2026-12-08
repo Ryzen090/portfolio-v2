@@ -8,10 +8,11 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { sceneWeights } from "../../../animations/scenes";
 import { avatar } from ".";
 import { aboutProgress } from "../../../animations/transitions/about";
+import { styleBodyMesh, styleHeadMesh } from "./style";
 
 import type { Material, BufferGeometry, Object3D, Skeleton } from "three";
 
-const GEOMETRY_NAMES: string[] = ["black", "gray", "skin", "white", "head", "brain"];
+const GEOMETRY_NAMES: string[] = ["black", "gray", "skin", "white", "head"];
 
 let mesh: SkinnedMesh | null = null;
 let material: Material | null = null;
@@ -40,12 +41,24 @@ const setupSkeleton = () => {
 const setupGeometry = () => {
   if (geometry) return;
   const resource = resources.items["avatar-model"];
+  const styledClone = cloneSkeleton(resource.scene.children[0]);
   const geometries: BufferGeometry[] = [];
 
-  resource.scene.children[0].traverse((child: Object3D) => {
-    if (child instanceof Mesh && GEOMETRY_NAMES.includes(child.name)) {
-      const geometry = child.geometry.clone();
-      geometries.push(geometry);
+  styledClone.traverse((child: Object3D) => {
+    if (child instanceof SkinnedMesh && GEOMETRY_NAMES.includes(child.name)) {
+      if (child.name === "head") {
+        styleHeadMesh(child);
+      } else {
+        styleBodyMesh(child);
+      }
+      const g = child.geometry.clone();
+      // Keep only common attributes required by mergeGeometries & hologram shader
+      for (const attrName of Object.keys(g.attributes)) {
+        if (!["position", "normal", "uv", "skinIndex", "skinWeight"].includes(attrName)) {
+          g.deleteAttribute(attrName);
+        }
+      }
+      geometries.push(g);
     }
   });
 
