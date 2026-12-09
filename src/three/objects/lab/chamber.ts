@@ -366,7 +366,7 @@ const drawOverheadVisorHud = (ctx: CanvasRenderingContext2D, w: number, h: numbe
 
   ctx.fillStyle = "rgba(110, 244, 255, 0.85)";
   ctx.font = "bold 20px monospace";
-  ctx.fillText(`SCAN // ${Math.round(progress * 100)}%`, 18, 36);
+  ctx.fillText(`${Math.round(progress * 100)}%`, 18, 36);
 
   // Rotating mini radar circle on right half of visor
   const rx = w - 46;
@@ -797,13 +797,6 @@ const createOverheadGantryHub = (
       g.add(loopCable);
     }
   }
-
-  // 5. Iconic floating glowing cyan halo ring beneath the overhead hub
-  const haloRing = new Mesh(new TorusGeometry(0.84, 0.022, 12, 48), cyanGlowMat);
-  haloRing.rotation.x = Math.PI / 2;
-  haloRing.position.y = HUB_Y - 0.18;
-  haloRing.renderOrder = 27;
-  g.add(haloRing);
 
   // 6. Vertical umbilical cables dropping behind the avatar into the backboard
   const cableOffsets = [-0.46, -0.24, 0.0, 0.24, 0.46];
