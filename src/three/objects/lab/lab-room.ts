@@ -511,7 +511,7 @@ const buildUnderwaterObservatoryWall = (
 };
 
 /** Heavy industrial deck plate with amber hazard rails along the central corridor. */
-const buildFloorDetails = (floorMat: ShaderMaterial, trimSteel: ShaderMaterial): Group => {
+const buildFloorDetails = (floorMat: ShaderMaterial): Group => {
   const g = new Group();
   g.name = "bay-floor-details";
 
@@ -519,19 +519,6 @@ const buildFloorDetails = (floorMat: ShaderMaterial, trimSteel: ShaderMaterial):
   floorDeck.rotation.x = -Math.PI / 2;
   floorDeck.position.set(0, FLOOR_Y, 0.2);
   g.add(floorDeck);
-
-  const walkwayMat = makeBasic(0xffa834, 0.78, true);
-  const walkwayBed = new Mesh(new PlaneGeometry(1.32, 4.4), trimSteel);
-  walkwayBed.rotation.x = -Math.PI / 2;
-  walkwayBed.position.set(0, FLOOR_Y + 0.008, 3.5);
-  g.add(walkwayBed);
-
-  for (const s of [-1, 1]) {
-    const rail = new Mesh(new PlaneGeometry(0.08, 4.4), walkwayMat);
-    rail.rotation.x = -Math.PI / 2;
-    rail.position.set(s * 0.7, FLOOR_Y + 0.012, 3.5);
-    g.add(rail);
-  }
 
   return g;
 };
@@ -559,7 +546,7 @@ const init = () => {
   const floorDeckSteel = createBaySteelMaterial("#3c4857", "#7c8fa6", "#181f28", 0.4, 0.26);
 
   roomGroup.add(buildUnderwaterObservatoryWall(wallGunmetal, darkCastIron, trimIron));
-  roomGroup.add(buildFloorDetails(floorDeckSteel, trimIron));
+  roomGroup.add(buildFloorDetails(floorDeckSteel));
 
   renderTarget.scene.add(roomGroup);
   gsap.ticker.add(tick);
