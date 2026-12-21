@@ -155,7 +155,7 @@ const CODE_LINES: { indent: number; tokens: [string, string][] }[] = [
       ["const ", "#c678dd"],
       ["accent", "#e06c75"],
       [" = ", "#56b6c2"],
-      ["0x38d9e8", "#d19a66"],
+      ["0xff1e2d", "#d19a66"],
       [";", "#abb2bf"],
     ],
   },
@@ -203,7 +203,7 @@ const drawRightMonitor = (timeSec: number) => {
     ctx.fillStyle = i === 0 ? "#11141c" : "#1d2230";
     ctx.fillRect(tx, 6, 160, 34);
     if (i === 0) {
-      ctx.fillStyle = "#38d9e8";
+      ctx.fillStyle = "#1cb3ceff";
       ctx.fillRect(tx, 6, 160, 3);
     }
     ctx.fillStyle = i === 0 ? "#eef4ff" : "#7e8a9e";
@@ -214,7 +214,7 @@ const drawRightMonitor = (timeSec: number) => {
   // Left Explorer Sidebar
   const sideW = 188;
   ctx.fillStyle = "#151923";
-  ctx.fillRect(0, 40, sideW, h - 68);
+  ctx.fillRect(0, 40, sideW, h - 40);
   ctx.fillStyle = "#6c7890";
   ctx.font = "700 12px sans-serif";
   ctx.fillText("EXPLORER", 18, 66);
@@ -233,9 +233,9 @@ const drawRightMonitor = (timeSec: number) => {
   files.forEach((f, i) => {
     const fy = 94 + i * 26;
     if (f.includes("monitors.ts")) {
-      ctx.fillStyle = "rgba(56, 217, 232, 0.14)";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
       ctx.fillRect(0, fy - 17, sideW, 24);
-      ctx.fillStyle = "#5eeef8";
+      ctx.fillStyle = "#b9a7a8ff";
     } else {
       ctx.fillStyle = "#9aa7bd";
     }
@@ -246,7 +246,7 @@ const drawRightMonitor = (timeSec: number) => {
   // Code area (scrollable)
   const editorX = sideW + 12;
   const editorY = 44;
-  const editorH = h - 190;
+  const editorH = h - 162;
   ctx.save();
   ctx.beginPath();
   ctx.rect(editorX, editorY, w - editorX - 70, editorH);
@@ -274,7 +274,7 @@ const drawRightMonitor = (timeSec: number) => {
 
     // Blinking cursor on active line
     if (idx === 12 && Math.floor(timeSec * 2.2) % 2 === 0) {
-      ctx.fillStyle = "#38d9e8";
+      ctx.fillStyle = "#ff4d5a";
       ctx.fillRect(cx + 2, ly - 14, 3, 18);
     }
   });
@@ -284,18 +284,18 @@ const drawRightMonitor = (timeSec: number) => {
   ctx.fillStyle = "#141822";
   ctx.fillRect(w - 64, 40, 64, editorH + 6);
   for (let i = 0; i < 24; i++) {
-    ctx.fillStyle = i % 3 === 0 ? "rgba(56,217,232,0.45)" : "rgba(170,185,210,0.25)";
+    ctx.fillStyle = i % 3 === 0 ? "rgba(255, 30, 45, 0.45)" : "rgba(170,185,210,0.25)";
     ctx.fillRect(w - 54, 52 + i * 11, 18 + ((i * 13) % 30), 4);
   }
 
   // Bottom Terminal Panel
-  const termY = h - 140;
+  const termY = h - 114;
   ctx.fillStyle = "#0d1017";
-  ctx.fillRect(sideW, termY, w - sideW, 112);
+  ctx.fillRect(sideW, termY, w - sideW, 114);
   ctx.fillStyle = "#262d3d";
   ctx.fillRect(sideW, termY, w - sideW, 2);
 
-  ctx.fillStyle = "#38d9e8";
+  ctx.fillStyle = "#ff4d5a";
   ctx.font = "700 12px monospace";
   ctx.fillText("TERMINAL   PROBLEMS   OUTPUT", sideW + 18, termY + 22);
 
@@ -306,13 +306,6 @@ const drawRightMonitor = (timeSec: number) => {
   ctx.fillText("  VITE v7.1.7  ready in 248 ms", sideW + 18, termY + 74);
   ctx.fillStyle = "#eef4ff";
   ctx.fillText("  ➜  Local:   http://localhost:3000/", sideW + 18, termY + 98);
-
-  // Bottom VS Code Status Bar
-  ctx.fillStyle = "#165c6b";
-  ctx.fillRect(0, h - 28, w, 28);
-  ctx.fillStyle = "#e8fdff";
-  ctx.font = "600 13px monospace";
-  ctx.fillText("⎇ main   ✓ 0 Errors   TypeScript   Three.js WebGL   UTF-8", 16, h - 9);
 
   rightTex.needsUpdate = true;
 };
@@ -638,20 +631,20 @@ const buildMonitorUnit = ({
   unit.name = name;
 
   const bezelMat = new MeshStandardMaterial({
-    color: 0xeaf0f6,
-    roughness: 0.34,
-    metalness: 0.2,
+    color: 0x12151c,
+    roughness: 0.36,
+    metalness: 0.25,
   });
 
   const standMat = new MeshStandardMaterial({
-    color: 0xd6dfe9,
-    roughness: 0.28,
-    metalness: 0.65,
+    color: 0x181c24,
+    roughness: 0.34,
+    metalness: 0.32,
   });
 
   const ledMat = new MeshStandardMaterial({
-    color: 0x26e8ff,
-    emissive: 0x26e8ff,
+    color: 0xff1e2d,
+    emissive: 0xff1e2d,
     emissiveIntensity: 1.9,
     roughness: 0.2,
   });

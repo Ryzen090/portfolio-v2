@@ -68,10 +68,10 @@ const STUDIO_MATERIAL_OVERRIDES: Record<
   Gaming_CarbonFiber: { color: 0xf1f5fa, roughness: 0.34, metalness: 0.06 },
   Gaming_PowderSteel: { color: 0xdce4ee, roughness: 0.28, metalness: 0.55 },
   Gaming_Gunmetal: { color: 0x7b8da3, roughness: 0.32, metalness: 0.55 },
-  Gaming_Mousepad: { color: 0x1e2c3d, roughness: 0.68, metalness: 0.05 },
+  Gaming_Mousepad: { color: 0x000000, roughness: 0.72, metalness: 0.04 },
 
   // Cyan studio LED accents
-  Gaming_RGB_Strip: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
+  Gaming_RGB_Strip: { color: 0xf1f5fa, emissive: 0xff0000, emissiveIntensity: 1.8, roughness: 0.2 },
   Japandi_LEDStrip: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
   Shelf_CyanLED_Mat: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
   Controller_CyanLED: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
@@ -167,6 +167,17 @@ const initObjects = () => {
 
     if (child.name === "mouse") {
       styleBlackMouse(child);
+    } else if (child.name === "Gaming_DeskPad" || child.name === "Gaming_DeskPadRGB") {
+      const matteBlackPadMat = new MeshStandardMaterial({
+        color: 0x0b0c10,
+        roughness: 0.78,
+        metalness: 0.02,
+      });
+      child.traverse((node) => {
+        if (node instanceof Mesh) {
+          node.material = matteBlackPadMat;
+        }
+      });
     } else if (child.name === "Ceramic_MatchaMug" || child.name === "Matcha_Liquid" || child.name === "Wood_Coaster") {
       styleDeskCup(child);
     } else {
