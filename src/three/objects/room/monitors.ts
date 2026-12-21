@@ -638,21 +638,21 @@ const buildMonitorUnit = ({
   unit.name = name;
 
   const bezelMat = new MeshStandardMaterial({
-    color: 0x12151c,
-    roughness: 0.36,
-    metalness: 0.32,
+    color: 0xeaf0f6,
+    roughness: 0.34,
+    metalness: 0.2,
   });
 
   const standMat = new MeshStandardMaterial({
-    color: 0x181c24,
-    roughness: 0.32,
-    metalness: 0.62,
+    color: 0xd6dfe9,
+    roughness: 0.28,
+    metalness: 0.65,
   });
 
   const ledMat = new MeshStandardMaterial({
-    color: 0x38d9e8,
-    emissive: 0x38d9e8,
-    emissiveIntensity: 1.8,
+    color: 0x26e8ff,
+    emissive: 0x26e8ff,
+    emissiveIntensity: 1.9,
     roughness: 0.2,
   });
 

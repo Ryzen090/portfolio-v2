@@ -38,21 +38,21 @@ export const createMechanicalKeyboard = (): Group => {
   const caseHeightY = 0.036;
 
   const caseMat = new MeshStandardMaterial({
-    color: 0x13161c,
-    roughness: 0.38,
-    metalness: 0.35,
+    color: 0xe9eff6,
+    roughness: 0.32,
+    metalness: 0.42,
   });
 
   const plateMat = new MeshStandardMaterial({
-    color: 0x0a0c10,
-    roughness: 0.7,
-    metalness: 0.2,
+    color: 0x263447,
+    roughness: 0.55,
+    metalness: 0.25,
   });
 
   const underglowMat = new MeshStandardMaterial({
-    color: 0x38d9e8,
-    emissive: 0x38d9e8,
-    emissiveIntensity: 0.9,
+    color: 0x26e8ff,
+    emissive: 0x26e8ff,
+    emissiveIntensity: 1.15,
     roughness: 0.25,
   });
 
@@ -99,9 +99,9 @@ export const createMechanicalKeyboard = (): Group => {
   const keyHeight = 0.022;
   const keyY = caseHeightY + 0.004 + keyHeight / 2;
 
-  const alphaColor = new Color(0x1e222b);
-  const modifierColor = new Color(0x14171f);
-  const accentColor = new Color(0x28313e);
+  const alphaColor = new Color(0xf7f9fc);
+  const modifierColor = new Color(0xc6d2e0);
+  const accentColor = new Color(0x24c8e8);
 
   let idx = 0;
   rows.forEach((row, rIdx) => {
@@ -137,14 +137,14 @@ export const createMechanicalKeyboard = (): Group => {
 export const styleDeskCup = (obj: Object3D) => {
   if (obj.name === "Ceramic_MatchaMug") {
     const mugMat = new MeshStandardMaterial({
-      color: 0x151820,
-      roughness: 0.34,
-      metalness: 0.28,
+      color: 0xf4f7fa,
+      roughness: 0.3,
+      metalness: 0.08,
     });
     const rimMat = new MeshStandardMaterial({
-      color: 0x8a95a6,
-      roughness: 0.25,
-      metalness: 0.85,
+      color: 0x9aa8b8,
+      roughness: 0.24,
+      metalness: 0.82,
     });
 
     obj.traverse((node) => {
@@ -172,9 +172,9 @@ export const styleDeskCup = (obj: Object3D) => {
     });
   } else if (obj.name === "Wood_Coaster") {
     const coasterMat = new MeshStandardMaterial({
-      color: 0x1a1e26,
-      roughness: 0.48,
-      metalness: 0.32,
+      color: 0x334155,
+      roughness: 0.45,
+      metalness: 0.25,
     });
     obj.traverse((node) => {
       if (node instanceof Mesh) {
@@ -185,26 +185,26 @@ export const styleDeskCup = (obj: Object3D) => {
 };
 
 /**
- * Restyles the existing GLB mouse mesh into a sleek matte-black gaming mouse
- * with a dark metallic scroll wheel and subtle cyan accent.
+ * Restyles the existing GLB mouse mesh into a sleek pearl-white wireless gaming mouse
+ * with a brushed silver scroll wheel and glowing cyan accent.
  */
 export const styleBlackMouse = (mouseObj: Object3D) => {
   const bodyMat = new MeshStandardMaterial({
-    color: 0x14171e,
-    roughness: 0.34,
-    metalness: 0.18,
+    color: 0xf3f6fa,
+    roughness: 0.3,
+    metalness: 0.1,
   });
 
   const wheelMat = new MeshStandardMaterial({
-    color: 0x262b36,
-    roughness: 0.4,
-    metalness: 0.65,
+    color: 0x8e9db0,
+    roughness: 0.32,
+    metalness: 0.7,
   });
 
   const accentMat = new MeshStandardMaterial({
-    color: 0x38d9e8,
-    emissive: 0x38d9e8,
-    emissiveIntensity: 1.4,
+    color: 0x26e8ff,
+    emissive: 0x26e8ff,
+    emissiveIntensity: 1.6,
     roughness: 0.2,
   });
 
@@ -836,19 +836,19 @@ export const createIpadOnStand = (): Group => {
   root.rotation.y = 2.5;
 
   const standMat = new MeshStandardMaterial({
-    color: 0x13161c,
-    roughness: 0.4,
-    metalness: 0.38,
+    color: 0xdce4ee,
+    roughness: 0.3,
+    metalness: 0.55,
   });
 
   const padMat = new MeshStandardMaterial({
-    color: 0x0c0e13,
-    roughness: 0.85,
-    metalness: 0.05,
+    color: 0x475569,
+    roughness: 0.75,
+    metalness: 0.1,
   });
 
   const ipadBodyMat = new MeshStandardMaterial({
-    color: 0x101319,
+    color: 0xcfd8e3,
     roughness: 0.24,
     metalness: 0.65,
   });

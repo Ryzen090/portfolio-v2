@@ -39,12 +39,22 @@ export const createGamingShelf = (): Group => {
 
   const depth = 0.42;
 
-  const matteBlackMat = new MeshStandardMaterial({
-    color: 0x15171c,
+  const matteWhiteMat = new MeshStandardMaterial({
+    color: 0xf0f4f8,
 
-    roughness: 0.48,
+    roughness: 0.34,
 
-    metalness: 0.22,
+    metalness: 0.12,
+  });
+
+  const cyanTrimMat = new MeshStandardMaterial({
+    color: 0x26e8ff,
+
+    emissive: 0x26e8ff,
+
+    emissiveIntensity: 1.4,
+
+    roughness: 0.25,
   });
 
   const hexPositions: [number, number][] = [
@@ -64,12 +74,17 @@ export const createGamingShelf = (): Group => {
   ];
 
   for (const [hx, hy] of hexPositions) {
-    const hex = createHexagonShelf(R, depth, matteBlackMat);
+    const hex = createHexagonShelf(R, depth, matteWhiteMat);
 
     hex.position.set(hx, hy, 0.008);
 
     cluster.add(hex);
   }
+
+  // Subtle cyan edge glow inside the center honeycomb cell
+  const centerTrim = createHexagonShelf(R * 0.9, 0.014, cyanTrimMat);
+  centerTrim.position.set(0, 0, depth - 0.02);
+  cluster.add(centerTrim);
 
   return cluster;
 };

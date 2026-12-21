@@ -16,6 +16,7 @@ import {
 } from "./peripherals";
 import { createMonitors, updateMonitors } from "./monitors";
 import { createGamingShelf } from "./gaming-shelf";
+import { createExecutiveChair } from "./chair";
 
 import type { Material, Object3D } from "three";
 
@@ -53,30 +54,53 @@ const ANGKOR_SOURCE_CENTER = { x: -2.6325, y: 3.72, z: -4.92 };
 const ANGKOR_TARGET_CENTER = { x: -2.6325, y: 5.2, z: 3.5 };
 const ANGKOR_SCALE = 0.83;
 
-const PROCEDURAL_FALLBACK_COLORS: Record<string, number> = {
-  Japandi_Walnut: 0x5c3a21,
-  Japandi_WarmOak: 0xc4955a,
-  AngkorWat_SkyMat: 0xefa065,
-  Gaming_CarbonFiber: 0x1d2026,
-  Gaming_RGB_Strip: 0xff1e38,
-  Japandi_LEDStrip: 0xff1e38,
-  GamingChair_PUSage: 0xb91c1c,
-  GamingChair_PUBlack: 0x12141a,
-  GamingChair_PUSlate: 0x1c1f27,
+const STUDIO_MATERIAL_OVERRIDES: Record<
+  string,
+  {
+    color: number;
+    roughness?: number;
+    metalness?: number;
+    emissive?: number;
+    emissiveIntensity?: number;
+  }
+> = {
+  // Desk & architectural hardware
+  Gaming_CarbonFiber: { color: 0xf1f5fa, roughness: 0.34, metalness: 0.06 },
+  Gaming_PowderSteel: { color: 0xdce4ee, roughness: 0.28, metalness: 0.55 },
+  Gaming_Gunmetal: { color: 0x7b8da3, roughness: 0.32, metalness: 0.55 },
+  Gaming_Mousepad: { color: 0x1e2c3d, roughness: 0.68, metalness: 0.05 },
+
+  // Cyan studio LED accents
+  Gaming_RGB_Strip: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
+  Japandi_LEDStrip: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
+  Shelf_CyanLED_Mat: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
+  Controller_CyanLED: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
+
+  // White & Cyan gaming chair
+  GamingChair_PUBlack: { color: 0xf4f7fb, roughness: 0.45, metalness: 0.05 },
+  GamingChair_PUSlate: { color: 0xd5dfe9, roughness: 0.45, metalness: 0.05 },
+  GamingChair_PUSage: { color: 0x1cb6d6, roughness: 0.42, metalness: 0.08 },
+
+  // Gallery frame, shelves & desk accessories
+  Japandi_Walnut: { color: 0xe6ecf3, roughness: 0.35, metalness: 0.12 },
+  Japandi_CreamMatte: { color: 0xf7f9fc, roughness: 0.55, metalness: 0.02 },
+  AngkorWat_SkyMat: { color: 0x7fd2f2, emissive: 0x13384d, emissiveIntensity: 0.8 },
+  Shelf_DarkReddishBrown: { color: 0xf0f4f8, roughness: 0.36, metalness: 0.12 },
+  Shelf_LEDChannel_Mat: { color: 0x8ea0b5, roughness: 0.32, metalness: 0.5 },
+  Controller_GlossyRed: { color: 0xf2f6fa, roughness: 0.26, metalness: 0.08 },
+  Pot_MattePink: { color: 0xf0f4f8, roughness: 0.42, metalness: 0.05 },
 };
 
 const enhanceMaterial = (material: Material) => {
   if (!(material instanceof MeshStandardMaterial)) return;
 
-  const fallbackHex = PROCEDURAL_FALLBACK_COLORS[material.name];
-  if (fallbackHex !== undefined && !material.map) {
-    material.color.setHex(fallbackHex);
-    if (material.name === "AngkorWat_SkyMat") {
-      material.emissive.setHex(0x3a1c08);
-    } else if (material.name === "Gaming_RGB_Strip" || material.name === "Japandi_LEDStrip") {
-      material.emissive.setHex(fallbackHex);
-      material.emissiveIntensity = 1.6;
-    }
+  const override = STUDIO_MATERIAL_OVERRIDES[material.name];
+  if (override && !material.map) {
+    material.color.setHex(override.color);
+    if (override.roughness !== undefined) material.roughness = override.roughness;
+    if (override.metalness !== undefined) material.metalness = override.metalness;
+    if (override.emissive !== undefined) material.emissive.setHex(override.emissive);
+    if (override.emissiveIntensity !== undefined) material.emissiveIntensity = override.emissiveIntensity;
     material.needsUpdate = true;
   }
 };
@@ -94,15 +118,15 @@ let objects: {
 const CHAIR_PIVOT = { x: 0, y: 0.016881121322512627, z: 0.6600000262260437 };
 
 const initLights = () => {
-  const hemiLight = new HemisphereLight(0xfff5e6, 0x8f7d6b, 1.7);
+  const hemiLight = new HemisphereLight(0xf6fbff, 0xc9d7e8, 1.85);
   group.add(hemiLight);
 
-  const keyLight = new DirectionalLight(0xfff1dc, 1.9);
+  const keyLight = new DirectionalLight(0xffffff, 1.95);
   keyLight.position.set(7, 10, 5);
   group.add(keyLight);
   group.add(keyLight.target);
 
-  const fillLight = new DirectionalLight(0xdce8ff, 0.85);
+  const fillLight = new DirectionalLight(0x9eeeff, 0.95);
   fillLight.position.set(5, 4, -8);
   group.add(fillLight);
   group.add(fillLight.target);
@@ -135,7 +159,9 @@ const initObjects = () => {
   let mouseMesh: Mesh | null = null;
 
   for (const originalChild of roomScene.children) {
-    if (EXCLUDED_FROM_ROOM_LOOP.has(originalChild.name)) continue;
+    if (EXCLUDED_FROM_ROOM_LOOP.has(originalChild.name) || originalChild.name.startsWith("GamingChair_")) {
+      continue;
+    }
 
     const child = originalChild.clone(true);
 
@@ -165,13 +191,6 @@ const initObjects = () => {
     if (child.name === "chair") {
       legacyChair = child;
       group.add(child);
-    } else if (child.name.startsWith("GamingChair_")) {
-      child.position.set(
-        child.position.x - CHAIR_PIVOT.x,
-        child.position.y - CHAIR_PIVOT.y,
-        child.position.z - CHAIR_PIVOT.z,
-      );
-      chairGroup.add(child);
     } else if (child.name.startsWith("AngkorWat_")) {
       child.position.set(
         child.position.x - ANGKOR_SOURCE_CENTER.x,
@@ -184,9 +203,8 @@ const initObjects = () => {
     }
   }
 
-  if (chairGroup.children.length > 0) {
-    group.add(chairGroup);
-  }
+  chairGroup.add(createExecutiveChair());
+  group.add(chairGroup);
 
   if (angkorGroup.children.length > 0) {
     group.add(angkorGroup);
