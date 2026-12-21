@@ -924,6 +924,201 @@ const createAureonElbowShroud = (
   return mesh;
 };
 
+/** Builds a 3-jaw industrial parallel-linkage gripper matching the AUREON X9 white, obsidian, and copper palette. */
+const createParallelThreeJawGripper = (
+  sideSign: number,
+  phaseOffset: number,
+  whiteArm: ShaderMaterial,
+  obsidian: ShaderMaterial,
+  copper: ShaderMaterial,
+  cyanGlowMat: MeshBasicMaterial,
+): Group => {
+  const wrist = new Group();
+  const basePhase = (sideSign > 0 ? 0.5 : 2.1) + phaseOffset;
+
+  // 1. Hexagonal Palm Actuator Block & Dark Central Throat
+  const palmBlock = new Mesh(new CylinderGeometry(0.118, 0.11, 0.115, 6), whiteArm);
+  palmBlock.rotation.y = Math.PI / 6;
+  palmBlock.position.y = 0.045;
+  palmBlock.renderOrder = 25;
+  wrist.add(palmBlock);
+
+  const palmBaseFlange = new Mesh(new CylinderGeometry(0.112, 0.098, 0.028, 24), obsidian);
+  palmBaseFlange.position.y = -0.012;
+  palmBaseFlange.renderOrder = 25;
+  wrist.add(palmBaseFlange);
+
+  const centerBore = new Mesh(new CylinderGeometry(0.052, 0.06, 0.05, 20), obsidian);
+  centerBore.position.y = 0.088;
+  centerBore.renderOrder = 25;
+  wrist.add(centerBore);
+
+  const throatGlow = new Mesh(new CylinderGeometry(0.026, 0.026, 0.014, 16), cyanGlowMat);
+  throatGlow.position.y = 0.072;
+  throatGlow.renderOrder = 27;
+  wrist.add(throatGlow);
+
+  // Shared beveled tapered jaw geometry (flat inner clamping edge parallel to +Y, angled outer taper to chisel tip)
+  const jawShape = new Shape();
+  jawShape.moveTo(-0.036, -0.012);
+  jawShape.lineTo(0.018, -0.024);
+  jawShape.lineTo(0.018, 0.205);
+  jawShape.lineTo(-0.004, 0.205);
+  jawShape.lineTo(-0.038, 0.085);
+  jawShape.closePath();
+
+  const jawGeo = new ExtrudeGeometry(jawShape, {
+    depth: 0.044,
+    bevelEnabled: true,
+    bevelThickness: 0.007,
+    bevelSize: 0.006,
+    bevelSegments: 2,
+  });
+  jawGeo.translate(0, 0, -0.022);
+
+  // Shared clevis cheek geometry per finger
+  const clevisShape = new Shape();
+  clevisShape.moveTo(0.02, -0.012);
+  clevisShape.lineTo(0.116, -0.012);
+  clevisShape.lineTo(0.116, 0.045);
+  clevisShape.lineTo(0.078, 0.106);
+  clevisShape.lineTo(0.02, 0.106);
+  clevisShape.closePath();
+
+  const clevisGeo = new ExtrudeGeometry(clevisShape, {
+    depth: 0.014,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.003,
+    bevelSegments: 1,
+  });
+  clevisGeo.translate(0, 0, -0.007);
+
+  const linkLen = 0.145;
+  const baseAlpha = -0.66;
+  const linkAmp = 0.14;
+  const linkSpeed = 1.45;
+
+  // 2. Three Symmetric Radial 4-Bar Parallel Linkage Jaws (120 deg intervals)
+  for (let i = 0; i < 3; i++) {
+    const prongMount = new Group();
+    prongMount.rotation.y = (i * Math.PI * 2) / 3 + Math.PI / 6;
+
+    // Dual pearl-white clevis cheek plates housing the base pivots
+    for (const cz of [-0.032, 0.032]) {
+      const cheek = new Mesh(clevisGeo, whiteArm);
+      cheek.position.z = cz;
+      cheek.renderOrder = 25;
+      prongMount.add(cheek);
+    }
+
+    // Outer & Inner base pivot coordinates (offset D = B_in - B_out = (-0.03, +0.05))
+    const outerPivotX = 0.092;
+    const outerPivotY = 0.032;
+    const innerPivotX = 0.062;
+    const innerPivotY = 0.082;
+
+    // Outer Parallel Linkage Pair (twin white plates + copper hinge pins)
+    const outerLinkGroup = new Group();
+    outerLinkGroup.position.set(outerPivotX, outerPivotY, 0);
+    outerLinkGroup.rotation.z = baseAlpha;
+
+    for (const lz of [-0.02, 0.02]) {
+      const bar = new Mesh(new BoxGeometry(0.024, linkLen + 0.024, 0.012), whiteArm);
+      bar.position.set(0, linkLen * 0.5, lz);
+      bar.renderOrder = 25;
+      outerLinkGroup.add(bar);
+    }
+
+    const outerBasePin = new Mesh(new CylinderGeometry(0.014, 0.014, 0.082, 12), copper);
+    outerBasePin.rotation.x = Math.PI / 2;
+    outerBasePin.renderOrder = 26;
+    outerLinkGroup.add(outerBasePin);
+
+    const outerDistalPin = new Mesh(new CylinderGeometry(0.014, 0.014, 0.074, 12), copper);
+    outerDistalPin.rotation.x = Math.PI / 2;
+    outerDistalPin.position.set(0, linkLen, 0);
+    outerDistalPin.renderOrder = 26;
+    outerLinkGroup.add(outerDistalPin);
+
+    // Inner Parallel Linkage Strut (obsidian contrast strut + copper hinge pins)
+    const innerLinkGroup = new Group();
+    innerLinkGroup.position.set(innerPivotX, innerPivotY, 0);
+    innerLinkGroup.rotation.z = baseAlpha;
+
+    const innerBar = new Mesh(new BoxGeometry(0.022, linkLen + 0.022, 0.022), obsidian);
+    innerBar.position.set(0, linkLen * 0.5, 0);
+    innerBar.renderOrder = 25;
+    innerLinkGroup.add(innerBar);
+
+    const innerBasePin = new Mesh(new CylinderGeometry(0.014, 0.014, 0.082, 12), copper);
+    innerBasePin.rotation.x = Math.PI / 2;
+    innerBasePin.renderOrder = 26;
+    innerLinkGroup.add(innerBasePin);
+
+    const innerDistalPin = new Mesh(new CylinderGeometry(0.014, 0.014, 0.074, 12), copper);
+    innerDistalPin.rotation.x = Math.PI / 2;
+    innerDistalPin.position.set(0, linkLen, 0);
+    innerDistalPin.renderOrder = 26;
+    innerLinkGroup.add(innerDistalPin);
+
+    // Tapered Beveled Jaw attached at outerLink tip; counter-rotates by -alpha to stay parallel
+    const jawGroup = new Group();
+    jawGroup.position.set(0, linkLen, 0);
+    jawGroup.rotation.z = -baseAlpha;
+
+    const jawBody = new Mesh(jawGeo, whiteArm);
+    jawBody.renderOrder = 25;
+    jawGroup.add(jawBody);
+
+    const gripPad = new Mesh(new BoxGeometry(0.008, 0.09, 0.036), obsidian);
+    gripPad.position.set(-0.041, 0.042, 0);
+    gripPad.renderOrder = 26;
+    jawGroup.add(gripPad);
+
+    outerLinkGroup.add(jawGroup);
+    prongMount.add(outerLinkGroup);
+    prongMount.add(innerLinkGroup);
+    wrist.add(prongMount);
+
+    animatedJoints.push({
+      group: outerLinkGroup,
+      axis: "z",
+      baseAngle: baseAlpha,
+      amp: linkAmp,
+      speed: linkSpeed,
+      phase: basePhase,
+    });
+    animatedJoints.push({
+      group: innerLinkGroup,
+      axis: "z",
+      baseAngle: baseAlpha,
+      amp: linkAmp,
+      speed: linkSpeed,
+      phase: basePhase,
+    });
+    animatedJoints.push({
+      group: jawGroup,
+      axis: "z",
+      baseAngle: -baseAlpha,
+      amp: -linkAmp,
+      speed: linkSpeed,
+      phase: basePhase,
+    });
+  }
+
+  animatedJoints.push({
+    group: wrist,
+    axis: "y",
+    baseAngle: 0,
+    amp: 0.24,
+    speed: 0.55,
+    phase: basePhase,
+  });
+
+  return wrist;
+};
+
 /**
  * Builds a single AUREON X9 6-axis articulated robotic arm in local upright space
  * (pedestal base around y=0, reaching inward along sideSign = -1 | +1).
@@ -934,6 +1129,7 @@ const createAureonRoboticArm = (
   whiteArm: ShaderMaterial,
   obsidian: ShaderMaterial,
   copper: ShaderMaterial,
+  cyanGlowMat: MeshBasicMaterial,
   amberGlowMat: MeshBasicMaterial,
   chevronMat: MeshBasicMaterial,
   invertChevron: boolean,
@@ -1083,60 +1279,9 @@ const createAureonRoboticArm = (
   copperLoop.renderOrder = 26;
   upperBoom.add(copperLoop);
 
-  const wrist = new Group();
-  wrist.position.set(0, upperLen + 0.07, 0);
-
-  const wristBlock = new Mesh(new BoxGeometry(0.16, 0.12, 0.17), whiteArm);
-  wristBlock.renderOrder = 25;
-  wrist.add(wristBlock);
-
-  const wristSidePin = new Mesh(new CylinderGeometry(0.032, 0.032, 0.19, 12), copper);
-  wristSidePin.rotation.x = Math.PI / 2;
-  wristSidePin.renderOrder = 26;
-  wrist.add(wristSidePin);
-
-  // 7. Articulated Multi-Link Obsidian Precision Gripper Jaws
-  for (const ps of [-1, 1]) {
-    const claw = new Group();
-    claw.position.set(ps * 0.055, 0.06, 0);
-    const baseAngle = -ps * 0.34;
-    claw.rotation.z = baseAngle;
-
-    for (const pz of [-0.028, 0.028]) {
-      const link1 = new Mesh(new BoxGeometry(0.036, 0.16, 0.022), obsidian);
-      link1.position.set(0, 0.08, pz);
-      link1.renderOrder = 25;
-      claw.add(link1);
-    }
-
-    const midJoint = new Mesh(new CylinderGeometry(0.022, 0.022, 0.09, 10), copper);
-    midJoint.rotation.x = Math.PI / 2;
-    midJoint.position.y = 0.16;
-    midJoint.renderOrder = 26;
-    claw.add(midJoint);
-
-    const finger = new Mesh(new BoxGeometry(0.034, 0.14, 0.068), obsidian);
-    finger.position.set(-ps * 0.038, 0.21, 0);
-    finger.rotation.z = ps * 0.56;
-    finger.renderOrder = 25;
-    claw.add(finger);
-
-    const padTip = new Mesh(new BoxGeometry(0.026, 0.065, 0.062), obsidian);
-    padTip.position.set(-ps * 0.088, 0.265, 0);
-    padTip.rotation.z = ps * 0.22;
-    padTip.renderOrder = 25;
-    claw.add(padTip);
-
-    wrist.add(claw);
-    animatedJoints.push({
-      group: claw,
-      axis: "z",
-      baseAngle,
-      amp: ps * 0.08,
-      speed: 1.4,
-      phase: (sideSign > 0 ? 0.5 : 2.1) + phaseOffset,
-    });
-  }
+  // 7. 3-Jaw Industrial Parallel-Linkage Gripper
+  const wrist = createParallelThreeJawGripper(sideSign, phaseOffset, whiteArm, obsidian, copper, cyanGlowMat);
+  wrist.position.set(0, upperLen + 0.06, 0);
 
   upperBoom.add(wrist);
   elbow.add(upperBoom);
@@ -1172,6 +1317,7 @@ const createUpperRoboticArms = (
   whiteArm: ShaderMaterial,
   obsidian: ShaderMaterial,
   copper: ShaderMaterial,
+  cyanGlowMat: MeshBasicMaterial,
   amberGlowMat: MeshBasicMaterial,
   chevronMat: MeshBasicMaterial,
 ): Group => {
@@ -1190,7 +1336,7 @@ const createUpperRoboticArms = (
     g.add(column);
 
     // Inverted AUREON X9 arm (rotation.z = PI keeps +Z front facing camera while bending outward & inward!)
-    const arm = createAureonRoboticArm(-s, whiteArm, obsidian, copper, amberGlowMat, chevronMat, true, 1.3, 1.28);
+    const arm = createAureonRoboticArm(-s, whiteArm, obsidian, copper, cyanGlowMat, amberGlowMat, chevronMat, true, 1.3, 1.28);
     arm.position.set(colX, mountY, colZ);
     arm.rotation.z = Math.PI;
     arm.scale.setScalar(0.88);
@@ -1208,6 +1354,7 @@ const createLowerRoboticArms = (
   whiteArm: ShaderMaterial,
   obsidian: ShaderMaterial,
   copper: ShaderMaterial,
+  cyanGlowMat: MeshBasicMaterial,
   amberGlowMat: MeshBasicMaterial,
   chevronMat: MeshBasicMaterial,
 ): Group => {
@@ -1215,7 +1362,7 @@ const createLowerRoboticArms = (
   g.name = "lower-robotic-arms";
 
   for (const s of [-1, 1]) {
-    const arm = createAureonRoboticArm(s, whiteArm, obsidian, copper, amberGlowMat, chevronMat, false, 0);
+    const arm = createAureonRoboticArm(s, whiteArm, obsidian, copper, cyanGlowMat, amberGlowMat, chevronMat, false, 0);
     arm.position.set(s * 2.04, FLOOR_Y, 0.12);
     g.add(arm);
   }
@@ -1254,8 +1401,8 @@ const init = (_parentGroup?: Group) => {
   rootGroup.add(createAssemblyPlatform(whiteArm, obsidian, slateBlue, cyanGlowMat, amberGlowMat));
   rootGroup.add(createDiagnosticBackboard(whiteArm, obsidian, slateBlue, cyanGlowMat));
   rootGroup.add(createOverheadGantryHub(whiteArm, obsidian, slateBlue, cyanGlowMat));
-  rootGroup.add(createUpperRoboticArms(whiteArm, obsidian, copper, amberGlowMat, chevronMat));
-  rootGroup.add(createLowerRoboticArms(whiteArm, obsidian, copper, amberGlowMat, chevronMat));
+  rootGroup.add(createUpperRoboticArms(whiteArm, obsidian, copper, cyanGlowMat, amberGlowMat, chevronMat));
+  rootGroup.add(createLowerRoboticArms(whiteArm, obsidian, copper, cyanGlowMat, amberGlowMat, chevronMat));
 
   // Render inside renderTarget.scene so the About portal (darkPlane) cleanly masks the
   // entire hologram stand off the Hero page and depth-sorts it with the underwater lab room!
