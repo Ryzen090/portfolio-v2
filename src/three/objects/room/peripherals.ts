@@ -5,12 +5,14 @@ import {
   CylinderGeometry,
   Group,
   InstancedMesh,
+  LatheGeometry,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
   SRGBColorSpace,
   TorusGeometry,
+  Vector2,
 } from "three";
 
 import type { Object3D } from "three";
@@ -131,46 +133,107 @@ export const createMechanicalKeyboard = (): Group => {
 };
 
 /**
- * Restyles the desk cup, liquid, and coaster into a sleek matte-black Ember-style
- * smart coffee mug with espresso crema on a dark slate coaster.
+ * Minimal all-black KINTO Travel Tumbler sitting flush on the coaster:
+ * matte powder-coated barrel, recessed collar seam, flared drinking cap, and subtle KINTO mark.
+ */
+export const createDeskTumbler = (): Group => {
+  const tumbler = new Group();
+  tumbler.name = "desk-tumbler";
+  // Resting flush on the far-right corner of the desk beside the mouse & mousepad
+  tumbler.position.set(-1.1, 1.5, -1.72);
+  tumbler.rotation.y = 2.25;
+
+  const bodyMat = new MeshStandardMaterial({
+    color: 0x16171a,
+    roughness: 0.44,
+    metalness: 0.08,
+  });
+
+  const lidMat = new MeshStandardMaterial({
+    color: 0x1b1d21,
+    roughness: 0.34,
+    metalness: 0.06,
+  });
+
+  const seamMat = new MeshStandardMaterial({
+    color: 0x0b0c0e,
+    roughness: 0.65,
+    metalness: 0.05,
+  });
+
+  // Lower insulated barrel with bottom chamfer up to lid seam (y = 0..0.315)
+  const bodyPoints = [
+    new Vector2(0.0, 0.0),
+    new Vector2(0.086, 0.0),
+    new Vector2(0.095, 0.008),
+    new Vector2(0.104, 0.026),
+    new Vector2(0.104, 0.312),
+    new Vector2(0.1, 0.316),
+    new Vector2(0.094, 0.316),
+  ];
+  const bodyGeo = new LatheGeometry(bodyPoints, 36);
+  const bodyMesh = new Mesh(bodyGeo, bodyMat);
+  tumbler.add(bodyMesh);
+
+  // Subtle recessed dark seam ring between body and screw lid
+  const seamRing = new Mesh(new CylinderGeometry(0.101, 0.101, 0.005, 36), seamMat);
+  seamRing.position.y = 0.318;
+  tumbler.add(seamRing);
+
+  // Signature KINTO shoulder collar, narrow neck waist, and flared upper sip cap (y = 0.32..0.44)
+  const lidPoints = [
+    new Vector2(0.096, 0.32),
+    new Vector2(0.104, 0.32),
+    new Vector2(0.104, 0.348),
+    new Vector2(0.1, 0.365),
+    new Vector2(0.092, 0.376),
+    new Vector2(0.086, 0.382),
+    new Vector2(0.086, 0.391),
+    new Vector2(0.092, 0.402),
+    new Vector2(0.105, 0.43),
+    new Vector2(0.105, 0.437),
+    new Vector2(0.1, 0.44),
+    new Vector2(0.0, 0.44),
+  ];
+  const lidGeo = new LatheGeometry(lidPoints, 36);
+  const lidMesh = new Mesh(lidGeo, lidMat);
+  tumbler.add(lidMesh);
+
+  // Subtle "KINTO" wordmark near the base on front face
+  const logoCanvas = document.createElement("canvas");
+  logoCanvas.width = 256;
+  logoCanvas.height = 64;
+  const ctx = logoCanvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 64);
+    ctx.fillStyle = "rgba(175, 178, 184, 0.72)";
+    ctx.font = "600 28px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("K I N T O", 128, 32);
+  }
+  const logoTex = new CanvasTexture(logoCanvas);
+  logoTex.colorSpace = SRGBColorSpace;
+
+  const logoMat = new MeshStandardMaterial({
+    map: logoTex,
+    transparent: true,
+    roughness: 0.45,
+    metalness: 0.1,
+    depthWrite: false,
+  });
+  const logoPlane = new Mesh(new PlaneGeometry(0.068, 0.017), logoMat);
+  logoPlane.position.set(0, 0.056, 0.1052);
+  tumbler.add(logoPlane);
+
+  return tumbler;
+};
+
+/**
+ * Restyles the coaster into a dark slate coaster beneath the tumbler.
  */
 export const styleDeskCup = (obj: Object3D) => {
-  if (obj.name === "Ceramic_MatchaMug") {
-    const mugMat = new MeshStandardMaterial({
-      color: 0xf4f7fa,
-      roughness: 0.3,
-      metalness: 0.08,
-    });
-    const rimMat = new MeshStandardMaterial({
-      color: 0x9aa8b8,
-      roughness: 0.24,
-      metalness: 0.82,
-    });
-
-    obj.traverse((node) => {
-      if (node instanceof Mesh) {
-        node.material = mugMat;
-      }
-    });
-
-    // Brushed steel lip rim around top of mug
-    const rim = new Mesh(new TorusGeometry(0.107, 0.007, 10, 32), rimMat);
-    rim.name = "mug-steel-rim";
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(-0.42, 1.728, -1.38);
-    obj.add(rim);
-  } else if (obj.name === "Matcha_Liquid") {
-    const coffeeMat = new MeshStandardMaterial({
-      color: 0x4b2c1a,
-      roughness: 0.14,
-      metalness: 0.05,
-    });
-    obj.traverse((node) => {
-      if (node instanceof Mesh) {
-        node.material = coffeeMat;
-      }
-    });
-  } else if (obj.name === "Wood_Coaster") {
+  if (obj.name === "Wood_Coaster") {
     const coasterMat = new MeshStandardMaterial({
       color: 0x334155,
       roughness: 0.45,
@@ -825,8 +888,8 @@ export const updateIpadTikTok = (timeSec: number) => {
 };
 
 /**
- * Upright black iPad playing an animated TikTok feed on a matte-black charging stand,
- * placed on the desk L-wing right beside the matcha mug.
+ * Upright space-black iPad playing an animated TikTok feed on a floating
+ * brushed-silver magnetic arm stand (iMac/Kuxiu style) with a crimson base LED ring.
  */
 export const createIpadOnStand = (): Group => {
   const root = new Group();
@@ -836,21 +899,27 @@ export const createIpadOnStand = (): Group => {
   root.rotation.y = 2.5;
 
   const standMat = new MeshStandardMaterial({
-    color: 0xdce4ee,
-    roughness: 0.3,
-    metalness: 0.55,
+    color: 0xe4ebf3,
+    roughness: 0.28,
+    metalness: 0.16,
+  });
+
+  const hingeMat = new MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.36,
+    metalness: 0.18,
   });
 
   const padMat = new MeshStandardMaterial({
-    color: 0x475569,
-    roughness: 0.75,
-    metalness: 0.1,
+    color: 0x1a1e26,
+    roughness: 0.65,
+    metalness: 0.05,
   });
 
   const ipadBodyMat = new MeshStandardMaterial({
-    color: 0xcfd8e3,
-    roughness: 0.24,
-    metalness: 0.65,
+    color: 0x181b22,
+    roughness: 0.3,
+    metalness: 0.15,
   });
 
   const screenTex = getIpadScreenTexture();
@@ -864,60 +933,83 @@ export const createIpadOnStand = (): Group => {
   });
 
   const ledMat = new MeshStandardMaterial({
-    color: 0x38d9e8,
-    emissive: 0x38d9e8,
-    emissiveIntensity: 2.0,
+    color: 0xff1e2d,
+    emissive: 0xff1e2d,
+    emissiveIntensity: 1.9,
     roughness: 0.2,
   });
 
-  // --- Matte-Black Tablet Charging Stand ---
-  const base = new Mesh(new BoxGeometry(0.32, 0.026, 0.28), standMat);
-  base.position.set(0, 0.013, 0);
-  root.add(base);
+  // --- 1. Slim Round Brushed-Silver Base with Crimson LED Halo Ring ---
+  const antiSlipPad = new Mesh(new CylinderGeometry(0.166, 0.166, 0.004, 36), padMat);
+  antiSlipPad.position.y = 0.002;
+  root.add(antiSlipPad);
 
-  // Charging status LED on front edge of base
-  const statusLed = new Mesh(new CylinderGeometry(0.008, 0.008, 0.006, 12), ledMat);
-  statusLed.rotation.x = Math.PI / 2;
-  statusLed.position.set(0, 0.014, 0.141);
-  root.add(statusLed);
+  const baseDisc = new Mesh(new CylinderGeometry(0.15, 0.165, 0.018, 36), standMat);
+  baseDisc.position.y = 0.011;
+  root.add(baseDisc);
 
-  // Angled tablet cradle leaning back ~18 degrees
+  const baseLedRing = new Mesh(new TorusGeometry(0.142, 0.0045, 8, 36), ledMat);
+  baseLedRing.rotation.x = Math.PI / 2;
+  baseLedRing.position.y = 0.0205;
+  root.add(baseLedRing);
+
+  // --- 2. Cantilevered Brushed-Silver Stem & Tilt-Hinge Knuckle ---
+  const stemCollar = new Mesh(new CylinderGeometry(0.034, 0.044, 0.022, 24), standMat);
+  stemCollar.position.set(0, 0.026, -0.092);
+  root.add(stemCollar);
+
+  const stemArm = new Mesh(new BoxGeometry(0.052, 0.34, 0.018), standMat);
+  stemArm.position.set(0, 0.188, -0.118);
+  stemArm.rotation.x = -0.16;
+  root.add(stemArm);
+
+  const hingeY = 0.35;
+  const hingeZ = -0.145;
+
+  const hingeKnuckle = new Mesh(new CylinderGeometry(0.022, 0.022, 0.068, 18), hingeMat);
+  hingeKnuckle.rotation.z = Math.PI / 2;
+  hingeKnuckle.position.set(0, hingeY, hingeZ);
+  root.add(hingeKnuckle);
+
+  const hingeLedCap = new Mesh(new CylinderGeometry(0.011, 0.011, 0.072, 14), ledMat);
+  hingeLedCap.rotation.z = Math.PI / 2;
+  hingeLedCap.position.set(0, hingeY, hingeZ);
+  root.add(hingeLedCap);
+
+  // --- 3. Floating Magnetic Mount & Suspended iPad (no bottom lip!) ---
   const cradle = new Group();
-  cradle.position.set(0, 0.026, 0.02);
-  cradle.rotation.x = -0.3;
+  cradle.position.set(0, hingeY, hingeZ);
+  cradle.rotation.x = -0.24;
   root.add(cradle);
 
-  // Stand support arm / backplate
-  const backplate = new Mesh(new BoxGeometry(0.24, 0.38, 0.024), standMat);
-  backplate.position.set(0, 0.21, -0.028);
-  cradle.add(backplate);
+  const neckArm = new Mesh(new BoxGeometry(0.044, 0.032, 0.085), standMat);
+  neckArm.position.set(0, 0, 0.042);
+  cradle.add(neckArm);
 
-  // Magnetic charging ring detail on stand backplate
-  const coilRing = new Mesh(new TorusGeometry(0.062, 0.006, 10, 24), padMat);
-  coilRing.position.set(0, 0.24, -0.015);
-  cradle.add(coilRing);
+  const magPuckRim = new Mesh(new CylinderGeometry(0.092, 0.086, 0.014, 32), standMat);
+  magPuckRim.rotation.x = Math.PI / 2;
+  magPuckRim.position.set(0, 0, 0.084);
+  cradle.add(magPuckRim);
 
-  // Bottom support lip holding the iPad upright
-  const shelf = new Mesh(new BoxGeometry(0.28, 0.018, 0.06), standMat);
-  shelf.position.set(0, 0.018, 0.002);
-  cradle.add(shelf);
+  const magPuckFace = new Mesh(new CylinderGeometry(0.082, 0.082, 0.008, 32), padMat);
+  magPuckFace.rotation.x = Math.PI / 2;
+  magPuckFace.position.set(0, 0, 0.092);
+  cradle.add(magPuckFace);
 
-  const frontLip = new Mesh(new BoxGeometry(0.28, 0.032, 0.012), standMat);
-  frontLip.position.set(0, 0.028, 0.03);
-  cradle.add(frontLip);
-
-  // --- Black iPad (3:4 portrait proportions for TikTok) ---
+  // --- Space-Black iPad (3:4 portrait proportions floating cleanly above base) ---
   const ipadWidth = 0.44;
   const ipadHeight = 0.58;
   const ipadDepth = 0.022;
+  const ipadCenterY = 0.045;
+  const ipadCenterZ = 0.106;
 
   const ipadBody = new Mesh(new BoxGeometry(ipadWidth, ipadHeight, ipadDepth), ipadBodyMat);
-  ipadBody.position.set(0, 0.028 + ipadHeight / 2, 0.002);
+  ipadBody.position.set(0, ipadCenterY, ipadCenterZ);
   cradle.add(ipadBody);
 
   // Front animated TikTok OLED screen
   const screen = new Mesh(new PlaneGeometry(ipadWidth - 0.032, ipadHeight - 0.036), screenMat);
-  screen.position.set(0, 0.028 + ipadHeight / 2, 0.002 + ipadDepth / 2 + 0.0015);
+  screen.position.set(0, ipadCenterY, ipadCenterZ + ipadDepth / 2 + 0.0015);
   cradle.add(screen);
 
   return root;

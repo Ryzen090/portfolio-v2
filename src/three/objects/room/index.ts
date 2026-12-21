@@ -7,11 +7,11 @@ import { shadow } from "./shadow";
 import { desktops } from "./desktops";
 import { mouse } from "./mouse";
 import {
+  createDeskTumbler,
   createIpadOnStand,
   createMechanicalKeyboard,
   removeCenterDeskLeg,
   styleBlackMouse,
-  styleDeskCup,
   updateIpadTikTok,
 } from "./peripherals";
 import { createMonitors, updateMonitors } from "./monitors";
@@ -48,6 +48,9 @@ const EXCLUDED_FROM_ROOM_LOOP = new Set([
   "Japandi_BudVase",
   "Dried_PampasReeds",
   "GamingDesk_Accessories",
+  "Ceramic_MatchaMug",
+  "Matcha_Liquid",
+  "Wood_Coaster",
 ]);
 
 const ANGKOR_SOURCE_CENTER = { x: -2.6325, y: 3.72, z: -4.92 };
@@ -71,7 +74,7 @@ const STUDIO_MATERIAL_OVERRIDES: Record<
   Gaming_Mousepad: { color: 0x000000, roughness: 0.72, metalness: 0.04 },
 
   // Cyan studio LED accents
-  Gaming_RGB_Strip: { color: 0xf1f5fa, emissive: 0xff0000, emissiveIntensity: 1.8, roughness: 0.2 },
+  Gaming_RGB_Strip: { color: 0xf1f5fa, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
   Japandi_LEDStrip: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
   Shelf_CyanLED_Mat: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
   Controller_CyanLED: { color: 0x26e8ff, emissive: 0x26e8ff, emissiveIntensity: 1.8, roughness: 0.2 },
@@ -178,8 +181,6 @@ const initObjects = () => {
           node.material = matteBlackPadMat;
         }
       });
-    } else if (child.name === "Ceramic_MatchaMug" || child.name === "Matcha_Liquid" || child.name === "Wood_Coaster") {
-      styleDeskCup(child);
     } else {
       if (child.name === "GamingDesk_Legs") {
         removeCenterDeskLeg(child);
@@ -225,6 +226,7 @@ const initObjects = () => {
   group.add(createGamingShelf());
   group.add(createMechanicalKeyboard());
   group.add(createIpadOnStand());
+  group.add(createDeskTumbler());
 
   objects = {
     chair: chairGroup.children.length > 0 ? chairGroup : legacyChair,
