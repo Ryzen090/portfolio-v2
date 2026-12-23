@@ -43,8 +43,11 @@ const setupProgressAnimation = (about: HTMLElement) => {
     });
     const completed = { value: false };
     tl.to(completed, { value: true, duration: 0 }, 1);
+    const fullAboutT = isLandscape ? 0.4 : 1 / 3;
+    const endT = 0.95;
 
-    tl.fromTo(aboutProgress, { value: 0 }, { value: 1, duration: 0.95, ease: "none" }, 0);
+    tl.fromTo(aboutProgress, { value: 0 }, { value: 0.7, duration: fullAboutT, ease: "none" }, 0);
+    tl.to(aboutProgress, { value: 1, duration: endT - fullAboutT, ease: "none" }, fullAboutT);
   });
 };
 
