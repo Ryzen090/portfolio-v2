@@ -5,12 +5,12 @@ import gsap from "gsap";
 const props = withDefaults(
   defineProps<{
     text: string;
-    speed?: number;
-    phaseStep?: number;
+    waveWidth?: number;
+    cycleDuration?: number;
   }>(),
   {
-    speed: 48, // degrees per second
-    phaseStep: 20, // degrees offset per character
+    waveWidth: 0.3, // 30% of the word active in the wave at once
+    cycleDuration: 2.4, // seconds per left-to-right flip wave
   },
 );
 
@@ -18,7 +18,7 @@ const rootRef = ref<HTMLElement | null>(null);
 const cylinderRefs = ref<HTMLElement[]>([]);
 const isVisible = ref(true);
 
-let angle = 0;
+let elapsed = 0;
 let observer: IntersectionObserver | null = null;
 let reducedMotion = false;
 
@@ -36,13 +36,28 @@ onBeforeUpdate(() => {
 
 const updateTransforms = () => {
   const els = cylinderRefs.value;
-  for (let i = 0; i < els.length; i++) {
+  const count = els.length;
+  if (count === 0) return;
+
+  const waveWidth = props.waveWidth;
+  const stepIndex = Math.floor(elapsed / props.cycleDuration);
+  const localT = (elapsed % props.cycleDuration) / props.cycleDuration;
+  const head = localT * (1 + waveWidth);
+
+  for (let i = 0; i < count; i++) {
     const el = els[i];
     if (!el) continue;
-    const charAngle = angle - i * props.phaseStep;
-    const rad = (charAngle * Math.PI) / 180;
-    const waveY = Math.sin(rad * 2) * 5;
-    const tiltZ = Math.cos(rad * 2) * -4;
+
+    const u = count > 1 ? i / (count - 1) : 0;
+    const raw = (head - u) / waveWidth;
+    const p = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
+    const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
+
+    const charAngle = (stepIndex + eased) * 90;
+    const active = Math.sin(Math.PI * p);
+    const waveY = active * 5;
+    const tiltZ = active * -4;
+
     el.style.transform = `translate3d(0, ${waveY.toFixed(2)}px, 0) rotateZ(${tiltZ.toFixed(2)}deg) rotateX(${(-charAngle).toFixed(2)}deg)`;
   }
 };
@@ -50,14 +65,14 @@ const updateTransforms = () => {
 const tick = (_time: number, deltaTime: number) => {
   if (!isVisible.value || reducedMotion) return;
   const dt = Math.min(deltaTime, 50) / 1000;
-  angle = (angle + props.speed * dt) % 3600;
+  elapsed += dt;
   updateTransforms();
 };
 
 onMounted(() => {
   reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // Start at a flattering twist angle so both outlined and filled faces are visible immediately
-  angle = 25;
+  // Start with the 30% wave already entering from the left letter
+  elapsed = props.cycleDuration * 0.15;
   updateTransforms();
 
   if (rootRef.value) {
