@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import Link from "../../../components/Link.vue";
-import Notch from "../../../components/Notch.vue";
 import ArrowRightLong from "../../../components/icons/ArrowRightLong.vue";
-import gsap from "gsap";
-import { onMounted, onUnmounted, ref } from "vue";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import ButtonRound from "../../../components/ButtonRound.vue";
 import { t } from "../../../i18n/utils/translate";
 import { social } from "../../../content/social";
@@ -12,87 +8,104 @@ import Plus from "../../../components/icons/Plus.vue";
 
 import type { ProjectPreview } from "../../../content/types";
 
-const tlRef = ref<gsap.core.Timeline | null>(null);
-const wrapperRef = ref<HTMLDivElement | null>(null);
-const imageRef = ref<HTMLImageElement | null>(null);
+const props = withDefaults(
+  defineProps<{
+    preview?: ProjectPreview;
+    index?: number;
+    isActive?: boolean;
+  }>(),
+  {
+    index: 0,
+    isActive: false,
+  },
+);
 
-const props = defineProps<{
-  preview?: ProjectPreview;
+const emit = defineEmits<{
+  (e: "select"): void;
 }>();
 
-onMounted(async () => {
-  if (!wrapperRef.value || ScrollTrigger.isInViewport(wrapperRef.value)) {
-    return;
+const formattedIndex = (i: number) => String(i + 1).padStart(2, "0");
+
+const handleInactiveClick = (event: MouseEvent) => {
+  if (!props.isActive) {
+    event.preventDefault();
+    event.stopPropagation();
+    emit("select");
   }
-
-  const tl = gsap.timeline({
-    scrollTrigger: {
-      trigger: wrapperRef.value,
-      start: "top bottom",
-    },
-  });
-  tl.fromTo(wrapperRef.value, { scale: 0.8 }, { scale: 1, duration: 0.4, ease: "power1.out" }, 0);
-  tl.fromTo(imageRef.value, { scale: 1.2 }, { scale: 1, duration: 0.4, ease: "power1.out" }, 0);
-
-  tlRef.value = tl;
-});
-
-onUnmounted(() => {
-  if (tlRef.value) {
-    tlRef.value.kill();
-    tlRef.value = null;
-  }
-});
+};
 </script>
 
 <template>
   <Link
+    v-if="props.preview"
     class="preview-card children-unclickable"
+    :class="{ 'preview-card-active': props.isActive }"
     :to="`/project/${props.preview.slug}`"
-    :aria-label="t('switch-to-project', { project: props.preview.title })"
-    data-cursor="arrow"
+    :aria-label="
+      props.isActive
+        ? t('switch-to-project', { project: props.preview.title })
+        : props.preview.title
+    "
+    :data-cursor="props.isActive ? 'arrow' : 'circle-black'"
     data-sound="click"
     data-hoversound="hover"
-    v-if="props.preview"
+    @click.capture="handleInactiveClick"
+    draggable="false"
   >
-    <div class="preview-card-top" ref="wrapperRef">
-      <div class="preview-card-image-wrapper">
-        <div class="preview-card-image-container">
-          <img :src="props.preview.thumbnail" :alt="props.preview.title" class="preview-card-image" ref="imageRef" />
-        </div>
+    <div class="preview-card-frame">
+      <img
+        :src="props.preview.thumbnail"
+        :alt="props.preview.title"
+        class="preview-card-image"
+        draggable="false"
+      />
+      <div class="preview-card-scrim" />
+
+      <div class="preview-card-top-bar">
+        <span class="preview-card-index">{{ formattedIndex(props.index) }}</span>
+        <span class="preview-card-dot" />
       </div>
-      <div class="preview-card-overlay">
-        <div class="preview-card-edge">
-          <ButtonRound class="preview-card-button" variant="accent" renderAs="div">
-            <ArrowRightLong class="preview-card-button-arrow" />
-          </ButtonRound>
+
+      <div class="preview-card-footer">
+        <div class="preview-card-meta">
+          <h3 class="preview-card-title">{{ props.preview.title }}</h3>
+          <p class="preview-card-description">{{ props.preview.description }}</p>
         </div>
-        <Notch class="preview-card-notch preview-card-notch-left" />
-        <Notch class="preview-card-notch preview-card-notch-right" />
-      </div>
-    </div>
-    <div class="preview-card-content">
-      <div class="preview-card-copys">
-        <h3 class="preview-card-title">{{ props.preview.title }}</h3>
-        <p class="preview-card-description">{{ props.preview.description }}</p>
+        <ButtonRound
+          v-if="props.isActive"
+          class="preview-card-button"
+          variant="accent"
+          renderAs="div"
+        >
+          <ArrowRightLong class="preview-card-button-arrow" />
+        </ButtonRound>
       </div>
     </div>
   </Link>
 
   <Link
     v-else
-    class="preview-card children-unclickable"
-    data-cursor="arrow-external"
+    class="preview-card preview-card-empty children-unclickable"
+    :class="{ 'preview-card-active': props.isActive }"
+    :data-cursor="props.isActive ? 'arrow-external' : 'circle-black'"
+    data-sound="click"
     data-hoversound="hover"
     external
     :href="social[0].url"
+    @click.capture="handleInactiveClick"
+    draggable="false"
   >
-    <div class="preview-card-top preview-card-top-empty">
-      <Plus class="preview-card-top-empty-icon" />
-    </div>
-    <div class="preview-card-content">
-      <div class="preview-card-copys">
-        <h3 class="preview-card-title">{{ t("start-a-new-project") }}</h3>
+    <div class="preview-card-frame preview-card-frame-empty">
+      <div class="preview-card-top-bar">
+        <span class="preview-card-index preview-card-index-dark">{{ formattedIndex(props.index) }}</span>
+        <span class="preview-card-dot preview-card-dot-dark" />
+      </div>
+
+      <div class="preview-card-empty-center">
+        <div class="preview-card-empty-badge">
+          <Plus class="preview-card-empty-icon" />
+        </div>
+        <h3 class="preview-card-empty-title">{{ t("start-a-new-project") }}</h3>
       </div>
     </div>
   </Link>
@@ -101,141 +114,242 @@ onUnmounted(() => {
 <style scoped lang="scss">
 .preview-card {
   --hover: 0;
-  position: relative;
-  border-radius: var(--radius-xl);
-  z-index: var(--z-index-layout);
-
-  &::after {
-    content: "";
-    position: absolute;
-    top: -8px;
-    left: -8px;
-    width: calc(100% + 16px);
-    height: calc(100% + 16px);
-    background-color: var(--color-grayscale-400);
-    border-radius: var(--radius-xl);
-    z-index: -1;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.1s ease-in-out;
-  }
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 22px;
+  text-decoration: none;
+  user-select: none;
+  -webkit-user-drag: none;
 
   @include mixins.hover {
     &:hover {
       --hover: 1;
-
-      &::after {
-        opacity: 1;
-      }
     }
   }
 
-  &-content {
+  &-frame {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 22px;
+    overflow: hidden;
+    background-color: var(--color-beige-500);
+    box-shadow:
+      0 14px 36px rgba(45, 42, 36, 0.14),
+      0 2px 8px rgba(45, 42, 36, 0.08);
+    border: 1px solid rgba(45, 42, 36, 0.08);
+    transition:
+      box-shadow 0.35s var(--ease-power2-out),
+      border-color 0.35s var(--ease-power2-out);
+
+    &-empty {
+      background: linear-gradient(155deg, var(--color-beige-500) 0%, var(--color-grayscale-400) 100%);
+      border: 2px dashed rgba(45, 42, 36, 0.25);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+  }
+
+  &-active &-frame {
+    box-shadow:
+      0 28px 60px rgba(45, 42, 36, 0.24),
+      0 6px 18px rgba(45, 42, 36, 0.12);
+    border-color: rgba(45, 42, 36, 0.14);
+  }
+
+  &-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.45s var(--ease-power2-out);
+    transform: scale(calc(1 + var(--hover) * 0.05));
+    pointer-events: none;
+  }
+
+  &-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      rgba(20, 18, 15, 0.28) 0%,
+      rgba(20, 18, 15, 0) 34%,
+      rgba(20, 18, 15, 0.12) 60%,
+      rgba(20, 18, 15, 0.78) 100%
+    );
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+
+  &-top-bar {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  &-index {
+    font-family: "ProFontWindows", monospace;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: rgba(255, 255, 255, 0.9);
+    background: rgba(20, 18, 15, 0.36);
+    backdrop-filter: blur(8px);
+    padding: 4px 8px;
+    border-radius: 999px;
+
+    &-dark {
+      color: var(--color-text-400);
+      background: rgba(45, 42, 36, 0.08);
+      backdrop-filter: none;
+    }
+  }
+
+  &-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.45);
+    transition:
+      background-color 0.3s ease,
+      transform 0.3s ease;
+
+    &-dark {
+      background-color: rgba(45, 42, 36, 0.25);
+    }
+  }
+
+  &-active &-dot {
+    background-color: var(--color-orange-400);
+    transform: scale(1.25);
+  }
+
+  &-footer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 18px 16px 16px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  &-meta {
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
-    padding-top: var(--space-xs);
+    gap: 2px;
+    min-width: 0;
   }
 
-  &-overlay {
-    @include mixins.hover {
-      display: none;
+  &-title {
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.15;
+    color: var(--color-white-400);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    @include mixins.mq("md") {
+      font-size: 20px;
     }
   }
 
-  &-notch {
-    position: absolute;
-    color: var(--color-beige-400);
-    --icon-color: var(--color-beige-400);
-    transform: scale(-1) rotate(90deg);
-    height: var(--radius-lg);
+  &-description {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: rgba(255, 255, 255, 0.78);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 
-    &-left {
-      bottom: 0;
-      right: 50px;
+    @include mixins.mq("md") {
+      font-size: 13px;
     }
-
-    &-right {
-      bottom: 50px;
-      right: 0;
-    }
-  }
-
-  &-edge {
-    position: absolute;
-    bottom: -1px;
-    right: -1px;
-    background-color: var(--color-beige-400);
-    padding-left: 6px;
-    padding-top: 6px;
-    border-radius: 32px 0 0 0;
-    padding-right: 1px;
-    padding-bottom: 1px;
   }
 
   &-button {
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
     &-arrow {
-      transition: transform 0.1s ease-in-out;
-      width: 100%;
+      width: 18px;
+      transition: transform 0.2s var(--ease-power2-out);
       transform: rotate(calc(var(--hover) * -45deg));
     }
   }
 
-  &-image {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-
-    &-container {
-      transition: transform 0.1s ease-in-out;
-      transform: scale(calc(1 + var(--hover) * 0.02));
-      aspect-ratio: 16/9;
-    }
-
-    &-wrapper {
-      border-radius: var(--radius-lg);
-      overflow: hidden;
-      background-color: var(--color-beige-500);
-    }
-  }
-
-  &-top {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 16/9;
-
-    &-empty {
-      border: 4px dashed var(--color-grayscale-500);
-      border-radius: var(--radius-lg);
-      background-color: var(--color-grayscale-400);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-
-      &-icon {
-        width: var(--icon-size-lg);
-        color: var(--color-text-300);
-        --icon-color: var(--color-text-300);
-        --stroke-width: 4px;
-      }
-    }
-  }
-
-  &-copys {
+  &-empty-center {
     display: flex;
     flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px;
+    text-align: center;
   }
 
-  &-title {
-    font-size: var(--font-size-title-xs);
-    font-weight: 700;
+  &-empty-badge {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background-color: var(--color-beige-400);
+    border: 2px solid rgba(45, 42, 36, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition:
+      transform 0.3s var(--ease-power2-out),
+      background-color 0.3s ease;
+    transform: scale(calc(1 + var(--hover) * 0.08));
+  }
+
+  &-active &-empty-badge {
+    background-color: var(--color-orange-400);
+    border-color: var(--color-orange-400);
+  }
+
+  &-empty-icon {
+    width: 28px;
     color: var(--color-text-400);
+    --icon-color: var(--color-text-400);
+    --stroke-width: 3px;
+    transition: color 0.3s ease;
   }
 
-  &-description {
-    font-size: var(--font-size-md);
-    color: var(--color-text-300);
-    font-weight: 500;
+  &-active &-empty-icon {
+    color: var(--color-white-400);
+    --icon-color: var(--color-white-400);
+  }
+
+  &-empty-title {
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: var(--color-text-400);
+    max-width: 160px;
   }
 }
 </style>
