@@ -6,16 +6,13 @@ import { locale } from "../../../i18n/store";
 import PreviewCard from "../../projects/components/PreviewCard.vue";
 import KineticTitle from "./KineticTitle.vue";
 import NotchSection from "../../../components/NotchSection.vue";
-import Link from "../../../components/Link.vue";
 import { t } from "../../../i18n/utils/translate";
-import { isFeatureEnabled } from "../../../utils/features";
-import { social } from "../../../content/social";
 
 import type { ProjectPreview } from "../../../content/types";
 
 interface CarouselItem {
   id: string;
-  preview?: ProjectPreview;
+  preview: ProjectPreview;
   title: string;
   description: string;
 }
@@ -45,23 +42,12 @@ const emit = defineEmits<{
 }>();
 
 const items = computed<CarouselItem[]>(() => {
-  const list: CarouselItem[] = (loadedPreviews.value ?? []).map((preview) => ({
+  return (loadedPreviews.value ?? []).map((preview) => ({
     id: preview.slug,
     preview,
     title: preview.title,
     description: preview.description,
   }));
-
-  if (isFeatureEnabled("startProject")) {
-    list.push({
-      id: "start-project",
-      preview: undefined,
-      title: t("start-a-new-project"),
-      description: t("get-in-touch"),
-    });
-  }
-
-  return list;
 });
 
 const totalItems = computed(() => items.value.length);

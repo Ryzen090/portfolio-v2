@@ -3,14 +3,12 @@ import Link from "../../../components/Link.vue";
 import ArrowRightLong from "../../../components/icons/ArrowRightLong.vue";
 import ButtonRound from "../../../components/ButtonRound.vue";
 import { t } from "../../../i18n/utils/translate";
-import { social } from "../../../content/social";
-import Plus from "../../../components/icons/Plus.vue";
 
 import type { ProjectPreview } from "../../../content/types";
 
 const props = withDefaults(
   defineProps<{
-    preview?: ProjectPreview;
+    preview: ProjectPreview;
     index?: number;
     isActive?: boolean;
   }>(),
@@ -37,7 +35,6 @@ const handleInactiveClick = (event: MouseEvent) => {
 
 <template>
   <Link
-    v-if="props.preview"
     class="preview-card children-unclickable"
     :class="{ 'preview-card-active': props.isActive }"
     :to="`/project/${props.preview.slug}`"
@@ -82,33 +79,6 @@ const handleInactiveClick = (event: MouseEvent) => {
       </div>
     </div>
   </Link>
-
-  <Link
-    v-else
-    class="preview-card preview-card-empty children-unclickable"
-    :class="{ 'preview-card-active': props.isActive }"
-    :data-cursor="props.isActive ? 'arrow-external' : 'circle-black'"
-    data-sound="click"
-    data-hoversound="hover"
-    external
-    :href="social[0].url"
-    @click.capture="handleInactiveClick"
-    draggable="false"
-  >
-    <div class="preview-card-frame preview-card-frame-empty">
-      <div class="preview-card-top-bar">
-        <span class="preview-card-index preview-card-index-dark">{{ formattedIndex(props.index) }}</span>
-        <span class="preview-card-dot preview-card-dot-dark" />
-      </div>
-
-      <div class="preview-card-empty-center">
-        <div class="preview-card-empty-badge">
-          <Plus class="preview-card-empty-icon" />
-        </div>
-        <h3 class="preview-card-empty-title">{{ t("start-a-new-project") }}</h3>
-      </div>
-    </div>
-  </Link>
 </template>
 
 <style scoped lang="scss">
@@ -142,15 +112,6 @@ const handleInactiveClick = (event: MouseEvent) => {
     transition:
       box-shadow 0.35s var(--ease-power2-out),
       border-color 0.35s var(--ease-power2-out);
-
-    &-empty {
-      background: linear-gradient(155deg, var(--color-beige-500) 0%, var(--color-grayscale-400) 100%);
-      border: 2px dashed rgba(45, 42, 36, 0.25);
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-    }
   }
 
   &-active &-frame {
@@ -299,57 +260,6 @@ const handleInactiveClick = (event: MouseEvent) => {
       transition: transform 0.2s var(--ease-power2-out);
       transform: rotate(calc(var(--hover) * -45deg));
     }
-  }
-
-  &-empty-center {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    padding: 24px;
-    text-align: center;
-  }
-
-  &-empty-badge {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    background-color: var(--color-beige-400);
-    border: 2px solid rgba(45, 42, 36, 0.14);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition:
-      transform 0.3s var(--ease-power2-out),
-      background-color 0.3s ease;
-    transform: scale(calc(1 + var(--hover) * 0.08));
-  }
-
-  &-active &-empty-badge {
-    background-color: var(--color-orange-400);
-    border-color: var(--color-orange-400);
-  }
-
-  &-empty-icon {
-    width: 28px;
-    color: var(--color-text-400);
-    --icon-color: var(--color-text-400);
-    --stroke-width: 3px;
-    transition: color 0.3s ease;
-  }
-
-  &-active &-empty-icon {
-    color: var(--color-white-400);
-    --icon-color: var(--color-white-400);
-  }
-
-  &-empty-title {
-    font-size: 18px;
-    font-weight: 800;
-    line-height: 1.25;
-    color: var(--color-text-400);
-    max-width: 160px;
   }
 }
 </style>
